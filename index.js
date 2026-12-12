@@ -3,7 +3,7 @@ import { regionControls, decorationRegion } from './avatar-region.js';
 import { avatarSelector, avatarLimits, clamp, keyOf } from './core.js';
 import { builtins, online, fontURL, requestOnline, typeFields } from './fonts.js';
 
-const version = '1.3.11';
+const version = '1.3.12';
 const paths = {
     palette:'M12 3a9.5 9.5 0 0 0 0 19c2.8 0 3.6-1.6 2.6-3.6-.9-1.8.2-3.4 2-3.4h1.6C25 15 22 3 12 3Zm-5.5 9v.2m3-4.3v.2m5.2-.5v.2m3 3.1v.2',
     heartCard:'M7 4h10a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3ZM9 2v4m6-4v4m-3 5c-3-4-8 1 0 6 8-5 3-10 0-6Z',

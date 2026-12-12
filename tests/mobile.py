@@ -109,6 +109,16 @@ def check_sliders(page):
     )""")
 
 
+def check_compact_rows(page):
+    # These fixtures have one or two lines. Longer names must still be able to grow.
+    assert page.locator('.rows .row').evaluate_all("""rows => rows.length && rows.every(row => {
+        const preview = row.querySelector('[data-do="preview"]');
+        return row.offsetHeight === 48 && getComputedStyle(row).marginBottom === '5px'
+            && row.scrollHeight <= row.clientHeight && row.scrollWidth <= row.clientWidth
+            && (!preview || preview.offsetHeight === row.clientHeight);
+    })""")
+
+
 def check_day_palette(page):
     # Use an active character so the badge and the current-card edge are both visible.
     for tab, fill, edge, ink, selector in [
@@ -166,6 +176,13 @@ def verify(browser, fallback):
     assert version.bounding_box()['y'] >= title['y'] + title['height']
     assert page.locator('nav button').all_text_contents() == ['美化库', '角色绑定', '头像', '字体库']
     assert page.locator('nav button svg[aria-hidden="true"]').count() == 4
+    assert page.locator('nav button').evaluate_all('items => items.every(el => el.offsetHeight === 41)')
+    check_compact_rows(page)
+    title_node = page.locator('.themeRow .info b').last
+    original_title = title_node.text_content()
+    title_node.evaluate("el => el.textContent = '长名称测试'.repeat(9)")
+    assert page.locator('.themeRow').last.evaluate('el => el.offsetHeight > 48 && el.scrollHeight <= el.clientHeight')
+    title_node.evaluate('(el, title) => el.textContent = title', original_title)
     font_tab = page.locator('nav button[data-value="3"]')
     assert font_tab.get_attribute('aria-pressed') == 'false'
     idle_fill = font_tab.evaluate('el => getComputedStyle(el).backgroundColor')
@@ -215,8 +232,10 @@ def verify(browser, fallback):
     tap('tab', 1)
     check_switch_palette(page)
     check_margins()
+    check_compact_rows(page)
     page.locator('#query').fill('spring')
     tap('card', 'spring.png')
+    check_compact_rows(page)
     search = page.locator('#bindQuery')
     search.fill('不存在')
     assert page.locator('.rows .row').count() == 0
@@ -361,6 +380,7 @@ def verify(browser, fallback):
     assert chooser.value.is_multiple()
     tap('multi')
     assert not page.locator('[data-do="preview"]').count()
+    check_compact_rows(page)
     tap('pick', '冬日')
     assert page.locator('footer small').inner_text() == '已选 1'
     tap('multi')
