@@ -106,13 +106,27 @@ footer.importBar { margin:0 var(--pad); padding:0 0 2px; min-height:47px; }
 .tune .line { margin-bottom:6px; gap:6px; }
 .tune .segments button { min-height:32px; }
 .tune .target { margin-bottom:5px; }
-.tune .slider { min-height:44px; }
 .tune .plain { font-size:13px; }
-.slider { gap:9px; min-height:51px; }
+.slider { gap:7px; min-height:40px; }
 .slider label { display:flex; align-items:center; justify-content:space-between; width:73px; font-size:14px; flex-shrink:0; }
 output { font:600 14px/1.5 ui-monospace,monospace; color:var(--green); }
-.step { min-height:37px; width:37px; border-radius:11px; padding:0; flex-shrink:0; }
-.slider input { width:0; flex:1; accent-color:var(--green); height:40px; cursor:pointer; touch-action:none; }
+/* Keep the hit areas generous around the small controls. */
+.step { min-height:36px; width:36px; padding:0; flex-shrink:0; border:5px solid transparent; border-radius:13px; background-clip:padding-box; }
+.step svg { width:15px; height:15px; stroke-width:1.5; }
+.slider input {
+  -webkit-appearance:none; appearance:none; width:0; flex:1; height:40px;
+  padding:0; border:0; cursor:pointer; touch-action:none;
+  background:linear-gradient(to right,var(--green) var(--progress,0%),var(--rule) var(--progress,0%))
+    center / calc(100% - 12px) 3px no-repeat;
+}
+.slider input::-webkit-slider-thumb {
+  -webkit-appearance:none; appearance:none; box-sizing:border-box;
+  width:12px; height:12px; border-radius:50%; background:var(--green); border:1px solid var(--card);
+}
+.slider input::-moz-range-track { background:transparent; }
+.slider input::-moz-range-thumb {
+  box-sizing:border-box; width:12px; height:12px; border-radius:50%; background:var(--green); border:1px solid var(--card);
+}
 .tune > small { display:block; padding:4px 0; }
 .warning { color:var(--rust); }
 /* Keep the real chat visible and scrollable above the font controls. */
@@ -172,7 +186,6 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--green); }
   nav { padding-top:4px; }
   nav button { min-height:36px; }
   .tune { padding-block:4px; }
-  .slider { min-height:42px; }
   .screen:has(.bindTools) .pageTitle { padding-block:4px; font-size:16px; }
   .bindTools { padding-block:0 4px; }
   .bindTools + .rows + footer { padding-block:4px; }
@@ -208,7 +221,6 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--green); }
 .typography .slider label { width:62px; font-size:13px; }
 .typography .slider output { font-size:13px; }
 .typography .slider input { height:36px; }
-.typography .step { width:30px; min-height:30px; }
 .typography > small { display:block; margin:4px 3px 0; font-size:11px; }
 .catalog { scroll-margin-top:4px; }
 

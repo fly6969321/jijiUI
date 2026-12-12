@@ -120,8 +120,7 @@ export function clamp([min, max], n) {
 export const avatarSelector = side =>
     `#chat .mes[is_user="${side === 'user'}"]:not([is_system="true"]) .mesAvatarWrapper .avatar`;
 
-// The inner frame and its image have independent sizes and transform origins.
-// The message header (.mesAvatarWrapper) must never be a transform target.
+// Only picture settings may change the photo's position or scale.
 function adjustment(item, base) {
     const limits = avatarLimits(base?.width ?? 0);
     const x = clamp(limits.x, item?.x), y = clamp(limits.y, item?.y);
@@ -130,8 +129,8 @@ function adjustment(item, base) {
     return { x, y, ratio:delta ? (base.width + delta) / base.width : 1 };
 }
 
-function transformCSS(selector, { x, y, ratio }, base, extra = '') {
-    if (!x && !y && ratio === 1 && !extra) return '';
+function transformCSS(selector, { x, y, ratio }, base) {
+    if (!x && !y && ratio === 1) return '';
     const rules = [];
     let move = '';
     if (x || y) {
@@ -145,16 +144,60 @@ function transformCSS(selector, { x, y, ratio }, base, extra = '') {
         const scale = ratio !== 1 ? `scale(${ratio})` : '';
         rules.push(`transform:${move}${base.matrix} ${center}${scale}!important`);
     }
-    return `${selector}{${extra}${rules.join(';')};transition:none!important}`;
+    return `${selector}{${rules.join(';')};transition:none!important}`;
 }
 
-// A layout row is not a frame. When there is no separate box, crop in the
-// image's own coordinates without moving the row or replacing a theme mask.
-function imageWindow({ x, y, ratio }, base) {
-    if (!base.canCrop || !base.width || !base.height) return '';
-    const inset = shift => Math.max(0, ((ratio - 1) / 2 + shift) / ratio) * 100 + '%';
-    const dx = x / base.width, dy = y / base.height;
-    return `clip-path:inset(${inset(-dy)} ${inset(dx)} ${inset(dy)} ${inset(-dx)})!important;`;
+// Start with the currently visible photo, including any previous zoom or pan.
+// After the first edit all four values stay fixed in chat pixels.
+export function cropControls(base, item, picture = adjustment(item, base)) {
+    const box = base.frame;
+    const { size, x, y } = avatarLimits(base.width);
+    const limits = { x, y }, values = {width:0, height:0, x:0, y:0};
+    for (const [axis, pos] of [['width','x'], ['height','y']]) {
+        const length = base[axis] * picture.ratio;
+        const offset = picture[pos] - (box[pos] || 0);
+        const half = box.clipped ? box[axis] / 2 : Infinity;
+        const start = Math.max(-half, offset - length / 2);
+        const end = Math.min(half, offset + length / 2);
+        const visible = Math.max(1, Math.round(end > start ? end - start : box[axis]));
+        const center = end > start ? (start + end) / 2 : 0;
+        // A smaller photo must not contract an already saved window.
+        const saved = clamp([0, Math.ceil(base[axis] * size[1] / base.width)], item?.crop?.[axis]);
+        limits[axis] = [Math.min(8, visible, saved || Infinity), Math.max(visible, Math.round(length), saved)];
+        values[axis] = saved || visible;
+        values[pos] = clamp(limits[pos], item?.crop?.[pos] ?? center);
+    }
+    return { limits, values };
+}
+
+function cropCSS(selector, item, base, picture) {
+    if (!item.crop || !base?.frame) return '';
+    const { values:crop } = cropControls(base, item, picture);
+    const box = base.frame;
+    // Keep subpixel dimensions so each step changes the total span by 1px.
+    const width = base.width + crop.width - Math.round(base.width);
+    const height = base.height + crop.height - Math.round(base.height);
+    const w = base.width * picture.ratio, h = base.height * picture.ratio;
+    const dx = box.x + crop.x - picture.x, dy = box.y + crop.y - picture.y;
+    const left = ((w - width) / 2 + dx) / w;
+    const top = ((h - height) / 2 + dy) / h;
+    const right = ((w - width) / 2 - dx) / w;
+    const bottom = ((h - height) / 2 - dy) / h;
+    const pct = n => (n * 100) + '%';
+    let rule;
+    if (base.hasClipPath) {
+        // Intersect with a theme's existing irregular clip, never replace it.
+        const previous = base.mask ? ' intersect, ' + base.mask : '';
+        rule = `mask:linear-gradient(black,black) ${left * base.localWidth}px ${top * base.localHeight}px` +
+            ` / ${pct(width/w)} ${pct(height/h)} no-repeat${previous}!important`;
+    } else {
+        const round = box.radius ? ' round ' + box.radius : '';
+        rule = `clip-path:inset(${pct(top)} ${pct(right)} ${pct(bottom)} ${pct(left)}${round})!important`;
+    }
+    // Keep native overflow unless the new window reaches outside the old one.
+    const extendsBox = width + 2 * Math.abs(crop.x) > box.width || height + 2 * Math.abs(crop.y) > box.height;
+    const open = box.clipped && (extendsBox || box.radius) ? `${selector}{overflow:visible!important}` : '';
+    return `${open}${selector} img{${rule};transition:none!important}`;
 }
 
 export function avatarCSS(profile, bases = {}) {
@@ -163,22 +206,11 @@ export function avatarCSS(profile, bases = {}) {
         if (!item) return [];
         const selector = avatarSelector(side).replace('#chat', '#chat#chat');
         const base = bases[side];
-        // The v1.2.7 area measured the entire header. Never reuse that width.
-        const frame = adjustment(item.frame, base?.frame);
+        // Legacy area/frame transforms must not be reinterpreted as a crop.
         const picture = adjustment(item, base);
-        const changed = frame.x || frame.y || frame.ratio !== 1;
-        if (base?.frame?.virtual && changed) {
-            const combined = {
-                x:frame.x + frame.ratio * picture.x,
-                y:frame.y + frame.ratio * picture.y,
-                ratio:frame.ratio * picture.ratio,
-            };
-            return [transformCSS(selector + ' img', combined, base, imageWindow(picture, base))];
-        }
-        const clip = changed && base?.frame?.clip ? 'overflow:clip!important;' : '';
         return [
-            transformCSS(selector, frame, base?.frame, clip),
             transformCSS(selector + ' img', picture, base),
+            cropCSS(selector, item, base, picture),
         ];
     }).filter(Boolean).join('\n');
 }

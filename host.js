@@ -55,19 +55,20 @@ function measureAvatar(face) {
     if (!photo?.width || !photo.height) return null;
     const style = getComputedStyle(face);
     const picture = getComputedStyle(image);
-    // An oversized alignment row (or display:contents) has no usable frame
-    // of its own. Anchor the window at the picture, never at the header.
-    const virtual = !box.width || !box.height ||
-        (box.width > photo.width * 1.5 && box.height <= photo.height * 1.5);
-    const unmasked = s => s.clipPath === 'none' && (!s.maskImage || s.maskImage === 'none');
-    // Even when both rectangles coincide, photo adjustments belong to the
-    // image only. Keep borders, masks and decorative pseudo-elements separate.
+    // Keep the actual clipping bounds, even if a larger photo extends past them.
+    const clipped = !!box.width && !!box.height && /hidden|clip/.test(style.overflow);
+    const viewport = clipped ? box : photo;
+    const radius = clipped ? style.borderRadius : picture.borderRadius;
     return {
-        face, height:photo.height, canCrop:unmasked(picture),
+        face, height:photo.height, localWidth:image.offsetWidth, localHeight:image.offsetHeight,
+        hasClipPath:picture.clipPath !== 'none',
+        mask:picture.maskImage && picture.maskImage !== 'none' ? picture.mask : '',
         ...transformBase(image, photo.width),
-        frame:virtual ? {width:photo.width, virtual:true} : {
-            ...transformBase(face, box.width),
-            clip:style.overflow === 'visible' && unmasked(style),
+        frame:{
+            width:viewport.width, height:viewport.height, clipped,
+            x:(viewport.left + viewport.right - photo.left - photo.right) / 2,
+            y:(viewport.top + viewport.bottom - photo.top - photo.bottom) / 2,
+            radius:radius === '0px' ? '' : radius,
         },
     };
 }
@@ -145,8 +146,8 @@ export class Wardrobe {
         // personal changes cannot leak into the shared theme profile.
         const next = { ...p[side] };
         if (frame) {
-            if (patch) next.frame = { ...next.frame, ...patch };
-            else delete next.frame;
+            if (patch) next.crop = patch;
+            else delete next.crop;
         } else if (patch) Object.assign(next, patch);
         else { delete next.size; delete next.x; delete next.y; }
         if (Object.keys(next).length) p[side] = next;
@@ -158,11 +159,6 @@ export class Wardrobe {
     avatarMetrics(side) {
         const cached = this.bases[side];
         return this.effective()?.[side] && cached?.face.isConnected ? cached : avatarBase(side);
-    }
-    avatarWidth(side, frame = false) {
-        const base = this.avatarMetrics(side);
-        return (frame ? base?.frame.width : base?.width) ||
-            parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--avatar-base-width')) || 50;
     }
     applyAvatar(refresh = false) {
         const profile = this.effective();

@@ -1,8 +1,8 @@
 import { Wardrobe, context, active, names, card } from './host.js';
-import { avatarSelector, avatarLimits, clamp, keyOf } from './core.js';
+import { avatarSelector, avatarLimits, cropControls, clamp, keyOf } from './core.js';
 import { builtins, online, fontURL, requestOnline, typeFields } from './fonts.js';
 
-const version = '1.2.8';
+const version = '1.2.9';
 const paths = {
     moon:'M20.9 13.4A9 9 0 0 1 10.6 3.1a9 9 0 1 0 10.3 10.3Z',
     sun:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5',
@@ -25,6 +25,13 @@ const toggle = (id, label, on) => `<label class="switch"><span>${label}</span>
 const mark = size => `<img class="jj-theme-icon" alt="" src="${esc(new URL('./icon.png', import.meta.url).href)}" width="${size}" height="${size}" draggable="false">`;
 const tabs = ['美化库','角色绑定','头像','字体库'];
 const sample = '月色落在窗前';
+
+function syncSlider(range) {
+    const min = Number(range.min), span = Number(range.max) - min;
+    const percent = span > 0 ? 100 * (range.valueAsNumber - min) / span : 0;
+    range.style.setProperty('--progress', percent + '%');
+    range.parentElement.querySelector('output').textContent = range.value;
+}
 
 class Panel {
     constructor(app) {
@@ -101,13 +108,13 @@ class Panel {
         app.onPreviewFontError = () => this.notice('这套美化的字体暂时无法加载');
         app.onAvatarLayout = (side = this.side) => {
             if (!this.isOpen || this.tab !== 2 || this.page || side !== this.side) return;
-            const range = this.$('#field-size');
-            const width = this.app.avatarWidth(this.side, this.adjustFrame);
-            const { size } = avatarLimits(width);
-            range.min = size[0];
-            range.max = size[1];
-            range.value = clamp(size, this.avatarSettings()?.size ?? width);
-            range.parentElement.querySelector('output').textContent = range.value;
+            const { limits, values } = this.avatarControls();
+            for (const range of this.screen.querySelectorAll('[data-field]')) {
+                const field = range.dataset.field;
+                [range.min, range.max] = limits[field];
+                range.value = values[field];
+                syncSlider(range);
+            }
         };
         app.onUpdate = () => { if (this.isOpen && !this.busy && !this.page) this.draw(); };
         app.onFontUpdate = () => {
@@ -222,6 +229,7 @@ class Panel {
             this.drawRows();
         }
         if (top && this.$('.scroll')) this.$('.scroll').scrollTop = top;
+        this.screen.querySelectorAll('.slider input').forEach(syncSlider);
         this.watchPreviews();
     }
     reloadBar() {
@@ -361,11 +369,10 @@ class Panel {
         const top = Math.max(area.top, this.dockTop ? panel.bottom : 0);
         const bottom = Math.min(area.bottom, this.dockTop ? innerHeight : panel.top);
         const center = (top + bottom) / 2;
-        const useFrame = this.adjustFrame && !this.app.avatarMetrics(this.side)?.frame.virtual;
         let nearest;
         for (const box of document.querySelectorAll(avatarSelector(this.side))) {
             const photo = box.querySelector('img');
-            const face = useFrame || !photo?.offsetWidth ? box : photo;
+            const face = photo?.offsetWidth ? photo : box;
             const rect = face.getBoundingClientRect();
             if (!rect.height || !rect.width || getComputedStyle(face).visibility === 'hidden') continue;
             const offset = rect.top + rect.height / 2 - center;
@@ -380,19 +387,27 @@ class Panel {
             this.draw();
         }
     }
-    avatarSettings() {
-        const settings = this.app.effective()?.[this.side];
-        return this.adjustFrame ? settings?.frame : settings;
+    avatarControls() {
+        const item = this.app.effective()?.[this.side];
+        const base = this.app.avatarMetrics(this.side);
+        const width = base?.width || parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--avatar-base-width')) || 50;
+        if (this.adjustFrame) {
+            const fallback = { width, height:width };
+            return cropControls(base || { ...fallback, frame:fallback }, item);
+        }
+        const limits = avatarLimits(width);
+        return { limits, values:{
+            size:clamp(limits.size, item?.size ?? width),
+            x:clamp(limits.x, item?.x), y:clamp(limits.y, item?.y),
+        } };
     }
     avatar() {
         const mine = this.side === 'user', current = card();
         const personal = !!current && !!this.app.profile(current.avatar);
-        const p = this.avatarSettings() || {};
-        const width = this.app.avatarWidth(this.side, this.adjustFrame);
-        const labels = { size:'大小', x:'左右', y:'上下' };
-        const sliders = Object.entries(avatarLimits(width)).map(([field,limits]) => {
-            const [min,max] = limits;
-            const value = clamp(limits,p[field] ?? (field === 'size' ? width : 0));
+        const { limits, values } = this.avatarControls();
+        const labels = { size:'大小', width:'宽度', height:'高度', x:'左右', y:'上下' };
+        const sliders = Object.entries(values).map(([field,value]) => {
+            const [min,max] = limits[field];
             const label = labels[field];
             return `<div class="slider"><label for="field-${field}">${label}<output>${value}</output></label>
             ${btn('less',icon('minus'),'step',data(field)+` aria-label="${label}减一"`)}
@@ -410,14 +425,19 @@ class Panel {
             ${hidden ? '<small class="warning">当前模式可能隐藏头像，请在酒馆设置中打开头像显示。</small>' : ''}
             ${sliders}
             ${current ? toggle('personal',`仅对「${esc(current.name)}」单独调整`,personal) : ''}
-            <small>${personal ? '此卡单独保存，关闭开关恢复本套共用值。' : '本套共用 · 负值向左或向上。'} · ${esc(active())}</small>
+            <small>${this.adjustFrame ? '只裁切显示范围，图片大小和位置保持不变。' :
+                (personal ? '此卡单独保存，关闭开关恢复本套共用值。' : '本套共用 · 负值向左或向上。')+' · '+esc(active())}</small>
         </div>`;
     }
     adjust(field, value) {
         const range = this.$('#field-'+field);
         range.value = value; // The range input enforces this avatar's min, max and step.
-        range.parentElement.querySelector('output').textContent = range.value;
-        this.app.edit(this.side, { [field]: Number(range.value) }, this.adjustFrame);
+        syncSlider(range);
+        // Freeze the entire window on first edit, even if the photo was already zoomed.
+        const patch = this.adjustFrame
+            ? Object.fromEntries(Array.from(this.screen.querySelectorAll('[data-field]'), el => [el.dataset.field, el.valueAsNumber]))
+            : { [field]: range.valueAsNumber };
+        this.app.edit(this.side, patch, this.adjustFrame);
     }
     clearPreviews() {
         this.observer?.disconnect();
@@ -484,7 +504,7 @@ class Panel {
     }
     adjustType(range) {
         const key = range.dataset.type;
-        range.parentElement.querySelector('output').textContent = range.value;
+        syncSlider(range);
         const target = this.global ? null : active();
         const save = this.fonts.setTypography(target, { [key]: range.valueAsNumber });
         this.fonts.updateStyle(active());
