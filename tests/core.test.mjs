@@ -1,6 +1,7 @@
+import { regionControls, decorationRegion } from '../avatar-region.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareFiles, avatarCSS, avatarLimits, cropControls, transition, removeReferences, availableName } from '../core.js';
+import { prepareFiles, avatarCSS, avatarLimits, transition, removeReferences, availableName } from '../core.js';
 
 const snapshot = { name:'', custom_css:'old{}', main_text_color:'rgba(0,0,0,1)', font_scale:1, avatar_style:0 };
 const file = (name,text) => ({ name, text:async()=>text });
@@ -54,36 +55,30 @@ test('头像移动不改宽高，独立控制两侧，排除系统消息',()=>{
     assert.match(css,/:not\(\[is_system="true"\]\)/);
     assert.equal(avatarCSS(null).trim(),'');
 });
-test('头像框只裁切可见范围，旧版头图和框的缩放值不再生效',()=>{
-    const bot = {width:100, height:80, dx:0, dy:0, matrix:'', frame:{width:100,height:80,x:0,y:0}};
-    const legacy = {area:{size:375, x:75, y:-30}, frame:{size:67,y:2}};
-    assert.equal(avatarCSS({bot:legacy},{bot}),'');
-    const crop = {width:50, height:40, x:10};
-    assert.deepEqual(cropControls(bot, {crop}).values, {...crop,y:0});
-    const css = avatarCSS({bot:{...legacy,crop}},{bot});
-    assert.match(css,/clip-path:inset\(25% 15% 25% 35%\)/);
-    assert.doesNotMatch(css,/transform:|translate:|scale\(|\.mesAvatarWrapper\s*\{|\.avatar\s*\{/);
-    // Same window with a 20px photo offset. The aperture stays in chat coordinates.
-    const moved = avatarCSS({bot:{x:20,crop}},{bot});
-    assert.match(moved,/translate:20px 0px/);
-    assert.match(moved,/clip-path:inset\(25% 35% 25% 15%\)/);
+test('头像容器从美化的有效尺寸和位置起步，不受图片大小与旧版裁切限制',()=>{
+    const container = {id:'container',width:170.5,height:150,x:12,y:-20,position:'absolute'};
+    const bot = {width:100,dx:0,dy:0,matrix:'',container};
+    const old = {area:{x:13},frame:{size:75},crop:{width:50,height:50}};
+    assert.equal(avatarCSS({bot:old},{bot}),'');
+    assert.deepEqual(regionControls(container,{...old,size:95}).values, {width:171,height:150,x:12,y:-20});
+    const item = {regions:{container:{width:1,height:-5,x:6,y:-1}}};
+    const css = avatarCSS({bot:item},{bot});
+    assert.match(css,/\.avatar\{width:171.5px!important;height:145px!important/);
+    assert.match(css,/left:18px!important.*top:-21px!important/);
+    assert.doesNotMatch(css,/clip-path|mask-|scale\(|\.mesAvatarWrapper\s*\{/);
+    assert.deepEqual(regionControls({...container,width:250},item).values,{width:251,height:145,x:18,y:-21});
 });
-test('先缩放、移动图片时以当前可见像素为起点，之后调整图片不再改变窗口',()=>{
-    const bot = {width:100, height:80, dx:0, dy:0, matrix:'', frame:{width:100,height:80,x:0,y:0}};
-    const picture = {size:130, x:15, y:-10};
-    const crop = cropControls(bot, picture).values;
-    assert.deepEqual(crop, {width:130, height:104, x:15, y:-10});
-    assert.deepEqual(cropControls(bot, {size:85,crop}).values, crop);
-    bot.frame.clipped = true;
-    assert.deepEqual(cropControls(bot, picture).values, {width:100,height:80,x:0,y:0});
-    assert.deepEqual(cropControls(bot, {x:20}).values, {width:80,height:80,x:10,y:0});
-});
-test('裁切保留主题已有的异形剪裁',()=>{
-    const bot = {width:100,height:50,localWidth:100,localHeight:50,hasClipPath:true,
-        frame:{width:100,height:50,x:0,y:0}};
-    const css = avatarCSS({bot:{crop:{width:50,x:5}}},{bot});
-    assert.match(css,/mask:linear-gradient.*30px 0px \/ 50% 100% no-repeat/);
-    assert.doesNotMatch(css,/clip-path|transform:|translate:|overflow/);
+test('容器外的装饰按比例跟随，容器内的装饰不会重复移动',()=>{
+    const container = {id:'container',width:100,height:100,x:40,y:25};
+    const outer = {id:'outer-after',origin:{x:40,y:25},x:50,y:65,width:50,height:50,inner:false};
+    const inner = {...outer,id:'inner-after',origin:{x:0,y:0},x:10,y:40,inner:true};
+    const item = {regions:{container:{width:50,height:25,x:10,y:-5}}};
+    const bounds = source => regionControls(decorationRegion(source,{container},item),item).values;
+    assert.deepEqual(bounds(outer),{width:75,height:63,x:65,y:70});
+    assert.deepEqual(bounds(inner),{width:75,height:63,x:15,y:50});
+    item.followDecor = false;
+    assert.deepEqual(bounds(outer),{width:50,height:50,x:50,y:65});
+    assert.deepEqual(bounds(inner),{width:50,height:50,x:0,y:45});
 });
 test('横幅头像范围覆盖真实宽度，保留小数像素，每步只调整一个像素',()=>{
     assert.deepEqual(avatarLimits(50).size, [16,160]);

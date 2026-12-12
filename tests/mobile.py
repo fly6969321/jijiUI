@@ -186,19 +186,20 @@ def verify(browser, fallback):
         tap('reset')
         assert photo() == (x, y, width)
         tap('tab', 1)
-    # A full-width alignment row around a tiny portrait is not a giant frame.
+    # Container width comes from the actual theme even when the photo is tiny.
     page.locator('#chat').evaluate("e => e.className = 'center'")
     tap('tab', 2)
     tap('target', 'frame')
-    assert page.locator('#field-width').input_value() == page.locator('#field-height').input_value() == '50'
+    assert page.locator('#field-width').input_value() == '390'
+    assert page.locator('#field-height').input_value() == '50'
     original = photo()
     tap('less', 'width')
-    assert page.locator('#field-width').input_value() == '49'
-    assert photo() == original and page.locator('.avatar').bounding_box()['width'] == 390
+    assert page.locator('#field-width').input_value() == '389'
+    assert photo() == original and page.locator('.avatar').bounding_box()['width'] == 389
     tap('target', 'picture')
     tap('plus', 'size')
     assert abs(photo()[2] - 51) < 0.01
-    assert page.locator('.avatar img').evaluate("el => getComputedStyle(el).clipPath.startsWith('inset(')")
+    assert page.locator('.avatar img').evaluate("el => getComputedStyle(el).clipPath === 'none'")
     tap('reset')
     tap('target', 'frame')
     tap('reset')
@@ -221,7 +222,7 @@ def verify(browser, fallback):
         assert page.locator('.avatar').bounding_box()['height'] == 210
     tap('reset')
     assert photo() == (x, y, width)
-    # Editing the visible window must not move or resize any layout element.
+    # Editing the container must leave the photo, outer header and message alone.
     wrapper = page.locator('.mesAvatarWrapper')
     message = page.locator('.mes_text').bounding_box()
     outer = wrapper.bounding_box()
@@ -233,19 +234,21 @@ def verify(browser, fallback):
     assert frame.bounding_box() == original_frame
     tap('target', 'frame')
     window_width = page.locator('#field-width')
-    assert window_width.input_value() == '336' and page.locator('#field-height').input_value() == '209'
-    assert page.locator('#field-x').input_value() == '1'
+    assert window_width.input_value() == '375' and page.locator('#field-height').input_value() == '210'
+    assert page.locator('#field-x').input_value() == '0'
     tap('less', 'width')
     tap('less', 'height')
     tap('less', 'x')
     tap('plus', 'y')
-    assert wrapper.bounding_box() == outer and frame.bounding_box() == original_frame
-    assert photo() == picture_only and page.locator('.mes_text').bounding_box() == message
-    assert page.locator('.avatar img').evaluate("el => getComputedStyle(el).clipPath.startsWith('inset(')")
+    assert wrapper.bounding_box() == outer
+    assert frame.bounding_box() == dict(original_frame,width=374,height=209,x=original_frame['x']-1,y=original_frame['y']+1)
+    assert all(abs(a-b) < 0.01 for a,b in zip(photo(), picture_only))
+    assert page.locator('.mes_text').bounding_box() == message
+    assert page.locator('.avatar img').evaluate("el => getComputedStyle(el).clipPath === 'none'")
     tap('side', 'user')
-    assert page.locator('#field-x').input_value() == '0'
+    assert not page.locator('#field-x').count() and page.locator('.tune .warning').count()
     tap('side', 'bot')
-    assert window_width.input_value() == '335'
+    assert window_width.input_value() == '374'
     tap('reset')
     assert frame.bounding_box() == original_frame and photo() == picture_only
     assert page.locator('.avatar img').evaluate("el => getComputedStyle(el).clipPath === 'none'")
@@ -254,7 +257,7 @@ def verify(browser, fallback):
     assert size.input_value() == '336'
     tap('reset')
     assert photo() == (x, y, width)
-    assert page.locator('.avatar img').evaluate("el => getComputedStyle(el).clipPath.startsWith('inset(')")
+    assert page.locator('.avatar img').evaluate("el => getComputedStyle(el).clipPath === 'none'")
     tap('target', 'frame')
     tap('reset')
     tap('target', 'picture')
@@ -489,6 +492,8 @@ def verify_frame(browser):
         return page.evaluate("""([x,y]) => document.elementFromPoint(x,y) === document.querySelector('.avatar img')""",
                              [center[0]+dx, center[1]+dy])
 
+    expected = initial.copy()
+
     def slide(key, value):
         field = page.locator('#field-' + key)
         field.evaluate("""(el, value) => {
@@ -496,32 +501,35 @@ def verify_frame(browser):
             el.dispatchEvent(new Event('input', {bubbles:true}));
         }""", value)
         assert field.input_value() == str(value)
-        assert rect('.badge') == badge and rect('.mesAvatarWrapper') == header
-        assert rect('.avatar img') == picture and rect('.avatar') == initial
+        assert rect('.badge') == badge and rect('.mesAvatarWrapper') == header, (rect('.badge'),badge,rect('.mesAvatarWrapper'),header)
+        expected[key] = value + (initial[key] if key in ['x','y'] else 0)
+        assert rect('.avatar img') == picture and rect('.avatar') == expected, (rect('.avatar img'),rect('.avatar'),expected)
         check_sliders(page)
 
     assert visible(-25) and visible(25) and not visible(40)
-    assert page.locator('.target button').all_text_contents() == ['头像图片', '头像框']
+    assert page.locator('.target button').all_text_contents() == ['头像图片', '头像容器']
     tap('target', 'frame')
     assert page.locator('#field-width').input_value() == '70'
     assert page.locator('#field-height').input_value() == '70'
     slide('width', 94)
     assert visible(40)
     slide('width', 40)
-    assert visible(-10) and visible(10) and not visible(-25) and not visible(25)
     slide('x', 15)
+    assert visible(-10) and visible(10) and not visible(-25) and not visible(25)
+    slide('x', 30)
     assert visible(25) and not visible(-10)
     slide('height', 30)
+    slide('y', 20)
     assert visible(15, 10) and not visible(15, 20)
-    slide('y', -10)
+    slide('y', 10)
     assert visible(15, -20) and not visible(15, 10)
     page.locator('[data-toggle="personal"]').tap()
-    slide('x', -15)
+    slide('x', 0)
     assert visible(-25, -10) and not visible(25, -10)
     page.reload()
     page.locator('#jiji-wardrobe-open').tap()
     tap('tab', 2)
-    assert rect('.avatar img') == picture and rect('.avatar') == initial
+    assert rect('.avatar img') == picture and rect('.avatar') == expected
     assert visible(-25, -10) and not visible(25, -10)
     page.locator('[data-toggle="personal"]').tap()
     assert visible(25, -10) and not visible(-25, -10)
@@ -534,7 +542,7 @@ def verify_frame(browser):
     tap('target', 'frame')
     page.locator('[data-do="reset"]').tap()
     assert rect('.avatar img') == picture and visible(-25) and visible(25) and not visible(40)
-    # Apply an additional crop without replacing the theme's own clip path.
+    # The theme can combine clip-path and a custom mask. Both should survive unchanged.
     page.locator('#chat').evaluate("el => el.className = 'flat'")
     page.locator('.avatar img').evaluate("""el => {
         el.style.clipPath = 'circle(48%)';
@@ -544,18 +552,122 @@ def verify_frame(browser):
     header = rect('.mesAvatarWrapper')
     badge = rect('.badge')
     initial = rect('.avatar')
+    expected = initial.copy()
     slide('width', 40)
     assert page.locator('.avatar img').evaluate("""el => getComputedStyle(el).clipPath === 'circle(48%)'
-        && getComputedStyle(el).maskSize === '40% 70%, 90% 90%'
-        && getComputedStyle(el).maskComposite.startsWith('intersect')""")
+        && getComputedStyle(el).maskSize === '90% 90%'""")
     page.close()
     print('PASS avatar frame isolation, persistence and independent resets')
+
+
+def verify_ornaments(browser):
+    """A separate sphere on the header and a relative outline on the container."""
+    page = browser.new_page(viewport={'width':375, 'height':812}, is_mobile=True, has_touch=True)
+    page.set_default_timeout(4000)
+    page.route('**/*', serve)
+    css = """
+        #chat {--portrait:140px}
+        .mesAvatarWrapper {position:relative; width:100%; height:260px}
+        .mesAvatarWrapper .avatar {position:absolute!important; width:var(--portrait)!important;
+            height:var(--portrait)!important; left:40px!important; top:26px!important; border-radius:50%}
+        .mesAvatarWrapper .avatar img {width:100%!important; height:100%!important; border-radius:50%}
+        .mesAvatarWrapper::after {content:""; position:absolute; width:70px; height:70px;
+            left:50px; top:86px; background:radial-gradient(white,transparent) center/70px 70px; border-radius:50%}
+        .mesAvatarWrapper .avatar::before {content:""; position:absolute; left:-10%; top:-10%;
+            width:120%; height:120%; border-radius:50%; box-shadow:0 0 2px black}
+        @media (min-width:500px) {#chat {--portrait:180px}}
+    """
+    page.route('http://localhost/',lambda route: route.fulfill(content_type='text/html',
+        body=HTML.replace('#chat {background:rgb(20, 30, 40);}',css)
+            .replace('characters:[', 'characterId:0, characters:[')
+            .replace('<div class="avatar">','<div class="mesIDDisplay">#893</div><div class="avatar">')))
+
+    def tap(action, value=None):
+        key = '' if value is None else f'[data-value="{value}"]'
+        page.locator(f'button[data-do="{action}"]{key}').tap()
+
+    def bounds(node, pseudo=None):
+        return page.locator(node).evaluate("""(el, ps) => {
+            const s = getComputedStyle(el, ps);
+            return [s.width,s.height,s.left,s.top].map(parseFloat);
+        }""", pseudo)
+
+    def slide(key, value):
+        page.locator('#field-'+key).evaluate("""(el,v) => {
+            el.value = v;
+            el.dispatchEvent(new Event('input',{bubbles:true}));
+        }""",value)
+
+    def verify_link():
+        assert bounds('.avatar') == [210,210,55,36], bounds('.avatar')
+        assert bounds('.mesAvatarWrapper','::after') == [105,105,70,126], bounds('.mesAvatarWrapper','::after')
+        assert bounds('.avatar','::before') == [252,252,-21,-21], bounds('.avatar','::before')
+        assert page.locator('.mesAvatarWrapper').evaluate(
+            "el=>getComputedStyle(el,'::after').backgroundSize === '105px 105px'")
+        assert page.locator('.avatar img').bounding_box() == photo
+        assert page.locator('.mesIDDisplay').bounding_box() == badge
+        assert page.locator('.mesAvatarWrapper').bounding_box() == header
+
+    page.goto('http://localhost/')
+    page.locator('#jiji-wardrobe-open').tap()
+    tap('tab',2)
+    tap('target','frame')
+    photo = page.locator('.avatar img').bounding_box()
+    badge = page.locator('.mesIDDisplay').bounding_box()
+    header = page.locator('.mesAvatarWrapper').bounding_box()
+    assert page.locator('[data-toggle="followDecor"]').is_checked()
+    assert page.locator('[data-field]').evaluate_all('items=>items.map(e=>e.valueAsNumber)') == [140,140,40,26]
+    for name,value in [('width',210),('height',210),('x',55),('y',36)]:
+        slide(name,value)
+    verify_link()
+    page.locator('[data-toggle="followDecor"]').tap()
+    assert bounds('.mesAvatarWrapper','::after') == [70,70,50,86]
+    assert bounds('.avatar','::before') == [168,168,-29,-24]
+    page.locator('[data-toggle="followDecor"]').tap()
+    verify_link()
+    tap('target','decor')
+    assert page.locator('#field-width').input_value() == '105'
+    tap('plus','width')
+    assert bounds('.mesAvatarWrapper','::after') == [106,105,70,126]
+    tap('decoration','inner-before')
+    tap('plus','y')
+    assert bounds('.avatar','::before') == [252,252,-21,-20]
+    tap('reset')
+    tap('decoration','outer-after')
+    assert page.locator('#field-width').input_value() == '106'
+    tap('reset')
+    verify_link()
+    page.reload()
+    page.locator('#jiji-wardrobe-open').tap()
+    tap('tab',2)
+    tap('target','frame')
+    verify_link()
+    page.set_viewport_size({'width':640,'height':380})
+    page.wait_for_function("getComputedStyle(document.querySelector('.avatar')).width === '250px'")
+    assert page.locator('#field-width').input_value() == '250'
+    page.set_viewport_size({'width':320,'height':568})
+    page.wait_for_function("getComputedStyle(document.querySelector('.avatar')).width === '210px'")
+    tap('target','decor')
+    assert page.locator('.tune .line,.tune .segments').evaluate_all(
+        'boxes=>boxes.every(el=>el.scrollWidth <= el.clientWidth)')
+    tap('target','frame')
+    # Live theme edits must be remeasured, with only the 70px adjustment reapplied.
+    page.locator('#custom-style').evaluate("el=>el.textContent += '#chat {--portrait:200px!important}'")
+    page.wait_for_function("getComputedStyle(document.querySelector('.avatar')).width === '270px'")
+    tap('reset')
+    assert bounds('.avatar') == [200,200,40,26]
+    assert bounds('.mesAvatarWrapper','::after') == [70,70,50,86]
+    assert page.locator('#custom-style').text_content().startswith(css)
+    assert page.locator('#jiji-avatar-styles').text_content() == ''
+    page.close()
+    print('PASS theme container and independent inner/outer ornament tracking')
 
 
 if __name__ == '__main__':
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'))
         verify_frame(browser)
+        verify_ornaments(browser)
         for fallback in (False, True):
             verify(browser, fallback)
         browser.close()

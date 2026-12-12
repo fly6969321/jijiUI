@@ -1,3 +1,5 @@
+import { regionCSS } from './avatar-region.js';
+
 // Pure helpers. Nothing in this file reads or mutates the SillyTavern DOM.
 export const SIDES = ['bot', 'user'];
 export const keyOf = name => String(name).normalize('NFC').toLowerCase();
@@ -147,70 +149,21 @@ function transformCSS(selector, { x, y, ratio }, base) {
     return `${selector}{${rules.join(';')};transition:none!important}`;
 }
 
-// Start with the currently visible photo, including any previous zoom or pan.
-// After the first edit all four values stay fixed in chat pixels.
-export function cropControls(base, item, picture = adjustment(item, base)) {
-    const box = base.frame;
-    const { size, x, y } = avatarLimits(base.width);
-    const limits = { x, y }, values = {width:0, height:0, x:0, y:0};
-    for (const [axis, pos] of [['width','x'], ['height','y']]) {
-        const length = base[axis] * picture.ratio;
-        const offset = picture[pos] - (box[pos] || 0);
-        const half = box.clipped ? box[axis] / 2 : Infinity;
-        const start = Math.max(-half, offset - length / 2);
-        const end = Math.min(half, offset + length / 2);
-        const visible = Math.max(1, Math.round(end > start ? end - start : box[axis]));
-        const center = end > start ? (start + end) / 2 : 0;
-        // A smaller photo must not contract an already saved window.
-        const saved = clamp([0, Math.ceil(base[axis] * size[1] / base.width)], item?.crop?.[axis]);
-        limits[axis] = [Math.min(8, visible, saved || Infinity), Math.max(visible, Math.round(length), saved)];
-        values[axis] = saved || visible;
-        values[pos] = clamp(limits[pos], item?.crop?.[pos] ?? center);
-    }
-    return { limits, values };
-}
-
-function cropCSS(selector, item, base, picture) {
-    if (!item.crop || !base?.frame) return '';
-    const { values:crop } = cropControls(base, item, picture);
-    const box = base.frame;
-    // Keep subpixel dimensions so each step changes the total span by 1px.
-    const width = base.width + crop.width - Math.round(base.width);
-    const height = base.height + crop.height - Math.round(base.height);
-    const w = base.width * picture.ratio, h = base.height * picture.ratio;
-    const dx = box.x + crop.x - picture.x, dy = box.y + crop.y - picture.y;
-    const left = ((w - width) / 2 + dx) / w;
-    const top = ((h - height) / 2 + dy) / h;
-    const right = ((w - width) / 2 - dx) / w;
-    const bottom = ((h - height) / 2 - dy) / h;
-    const pct = n => (n * 100) + '%';
-    let rule;
-    if (base.hasClipPath) {
-        // Intersect with a theme's existing irregular clip, never replace it.
-        const previous = base.mask ? ' intersect, ' + base.mask : '';
-        rule = `mask:linear-gradient(black,black) ${left * base.localWidth}px ${top * base.localHeight}px` +
-            ` / ${pct(width/w)} ${pct(height/h)} no-repeat${previous}!important`;
-    } else {
-        const round = box.radius ? ' round ' + box.radius : '';
-        rule = `clip-path:inset(${pct(top)} ${pct(right)} ${pct(bottom)} ${pct(left)}${round})!important`;
-    }
-    // Keep native overflow unless the new window reaches outside the old one.
-    const extendsBox = width + 2 * Math.abs(crop.x) > box.width || height + 2 * Math.abs(crop.y) > box.height;
-    const open = box.clipped && (extendsBox || box.radius) ? `${selector}{overflow:visible!important}` : '';
-    return `${open}${selector} img{${rule};transition:none!important}`;
-}
-
-export function avatarCSS(profile, bases = {}) {
+export function avatarCSS(profile, bases = {}, shifts = {}) {
     return SIDES.flatMap(side => {
         const item = profile?.[side];
         if (!item) return [];
         const selector = avatarSelector(side).replace('#chat', '#chat#chat');
         const base = bases[side];
-        // Legacy area/frame transforms must not be reinterpreted as a crop.
         const picture = adjustment(item, base);
+        const shift = shifts[side];
+        if (shift) {
+            picture.x += shift.x;
+            picture.y += shift.y;
+        }
         return [
+            regionCSS(selector, item, base, shift),
             transformCSS(selector + ' img', picture, base),
-            cropCSS(selector, item, base, picture),
         ];
     }).filter(Boolean).join('\n');
 }

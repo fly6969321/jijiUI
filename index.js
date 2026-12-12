@@ -1,8 +1,9 @@
 import { Wardrobe, context, active, names, card } from './host.js';
-import { avatarSelector, avatarLimits, cropControls, clamp, keyOf } from './core.js';
+import { regionControls, decorationRegion } from './avatar-region.js';
+import { avatarSelector, avatarLimits, clamp, keyOf } from './core.js';
 import { builtins, online, fontURL, requestOnline, typeFields } from './fonts.js';
 
-const version = '1.2.9';
+const version = '1.2.10';
 const paths = {
     moon:'M20.9 13.4A9 9 0 0 1 10.6 3.1a9 9 0 1 0 10.3 10.3Z',
     sun:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5',
@@ -39,7 +40,8 @@ class Panel {
         this.fonts = app.fonts;
         this.tab = 0;
         this.side = 'bot';
-        this.adjustFrame = false;
+        this.avatarTarget = 'picture';
+        this.decoration = '';
         this.global = false;
         this.query = '';
         this.selected = new Set();
@@ -108,13 +110,7 @@ class Panel {
         app.onPreviewFontError = () => this.notice('这套美化的字体暂时无法加载');
         app.onAvatarLayout = (side = this.side) => {
             if (!this.isOpen || this.tab !== 2 || this.page || side !== this.side) return;
-            const { limits, values } = this.avatarControls();
-            for (const range of this.screen.querySelectorAll('[data-field]')) {
-                const field = range.dataset.field;
-                [range.min, range.max] = limits[field];
-                range.value = values[field];
-                syncSlider(range);
-            }
+            this.draw(true);
         };
         app.onUpdate = () => { if (this.isOpen && !this.busy && !this.page) this.draw(); };
         app.onFontUpdate = () => {
@@ -372,7 +368,7 @@ class Panel {
         let nearest;
         for (const box of document.querySelectorAll(avatarSelector(this.side))) {
             const photo = box.querySelector('img');
-            const face = photo?.offsetWidth ? photo : box;
+            const face = this.avatarTarget === 'picture' && photo?.offsetWidth ? photo : box;
             const rect = face.getBoundingClientRect();
             if (!rect.height || !rect.width || getComputedStyle(face).visibility === 'hidden') continue;
             const offset = rect.top + rect.height / 2 - center;
@@ -390,13 +386,16 @@ class Panel {
     avatarControls() {
         const item = this.app.effective()?.[this.side];
         const base = this.app.avatarMetrics(this.side);
-        const width = base?.width || parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--avatar-base-width')) || 50;
-        if (this.adjustFrame) {
-            const fallback = { width, height:width };
-            return cropControls(base || { ...fallback, frame:fallback }, item);
+        const layers = base?.decorations || [];
+        if (this.avatarTarget === 'decor' && !layers.length) this.avatarTarget = 'frame';
+        if (this.avatarTarget !== 'picture') {
+            const selected = layers.find(s => s.id === this.decoration) || layers[0];
+            const source = this.avatarTarget === 'decor' ? decorationRegion(selected, base, item, base.shift) : base?.container;
+            return { ...regionControls(source, item), source, layers, item };
         }
+        const width = base?.width || parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--avatar-base-width')) || 50;
         const limits = avatarLimits(width);
-        return { limits, values:{
+        return { layers, item, limits, values:{
             size:clamp(limits.size, item?.size ?? width),
             x:clamp(limits.x, item?.x), y:clamp(limits.y, item?.y),
         } };
@@ -404,7 +403,13 @@ class Panel {
     avatar() {
         const mine = this.side === 'user', current = card();
         const personal = !!current && !!this.app.profile(current.avatar);
-        const { limits, values } = this.avatarControls();
+        const { limits, values, source, layers, item } = this.avatarControls();
+        this.avatarSource = source;
+        const target = this.avatarTarget;
+        const targets = {picture:'头像图片', frame:'头像容器'};
+        if (layers.length) targets.decor = '外层装饰';
+        const missing = target !== 'picture' && !source;
+        const reset = {picture:'还原图片', frame:'还原容器', decor:'还原装饰'};
         const labels = { size:'大小', width:'宽度', height:'高度', x:'左右', y:'上下' };
         const sliders = Object.entries(values).map(([field,value]) => {
             const [min,max] = limits[field];
@@ -415,29 +420,27 @@ class Panel {
             ${btn('plus',icon('add'),'step',data(field)+` aria-label="${label}加一"`)}</div>`;
         }).join('');
         const hidden = context().powerUserSettings.hideChatAvatars_enabled || context().powerUserSettings.chat_display === 2;
+        const choices = (action, options, value) => Object.entries(options).map(([key,label]) =>
+            btn(action,label,value === key ? 'on':'',data(key)+' aria-pressed="'+(value === key)+'"')).join('');
+        const caption = source ? `${target === 'frame' ? '美化原值' : '装饰基准'} · ${Math.round(source.width)} × ${Math.round(source.height)} px · 左 ${Math.round(source.x)} · 上 ${Math.round(source.y)}`
+            : (personal ? '此卡单独保存，关闭开关恢复本套共用值。' : '本套共用 · 负值向左或向上。')+' · '+esc(active());
         return `<div class="scroll tune"><div class="line">
             <div class="segments grow">${btn('side','角色',mine ? '' : 'on',data('bot'))}${btn('side','自己',mine ? 'on' : '',data('user'))}</div>
-            ${btn('locate','定位头像','plain')}${btn('reset',icon('reset',16)+(this.adjustFrame ? '还原头像框' : '还原图片'),'plain')}</div>
-            <div class="segments target" role="group" aria-label="调整对象">
-                ${btn('target','头像图片',this.adjustFrame?'':'on',data('picture')+' aria-pressed="'+!this.adjustFrame+'"')}
-                ${btn('target','头像框',this.adjustFrame?'on':'',data('frame')+' aria-pressed="'+this.adjustFrame+'"')}
-            </div>
+            ${btn('locate','定位头像','plain')}${btn('reset',icon('reset',16)+reset[target],'plain',missing?'disabled':'')}</div>
+            <div class="segments target" role="group" aria-label="调整对象">${choices('target', targets, target)}</div>
+            ${target === 'decor' && layers.length > 1 ? `<div class="segments target" role="group" aria-label="装饰图层">${choices('decoration', Object.fromEntries(layers.map(d => [d.id,d.label])), source.id)}</div>` : ''}
             ${hidden ? '<small class="warning">当前模式可能隐藏头像，请在酒馆设置中打开头像显示。</small>' : ''}
-            ${sliders}
+            ${missing ? '<small class="warning">当前聊天未找到这一侧的头像容器。</small>' : sliders}
+            ${target !== 'picture' && layers.length ? toggle('followDecor','装饰跟随容器',item?.followDecor !== false) : ''}
             ${current ? toggle('personal',`仅对「${esc(current.name)}」单独调整`,personal) : ''}
-            <small>${this.adjustFrame ? '只裁切显示范围，图片大小和位置保持不变。' :
-                (personal ? '此卡单独保存，关闭开关恢复本套共用值。' : '本套共用 · 负值向左或向上。')+' · '+esc(active())}</small>
+            ${missing ? '' : '<small>'+caption+'</small>'}
         </div>`;
     }
     adjust(field, value) {
         const range = this.$('#field-'+field);
-        range.value = value; // The range input enforces this avatar's min, max and step.
+        range.value = value;
         syncSlider(range);
-        // Freeze the entire window on first edit, even if the photo was already zoomed.
-        const patch = this.adjustFrame
-            ? Object.fromEntries(Array.from(this.screen.querySelectorAll('[data-field]'), el => [el.dataset.field, el.valueAsNumber]))
-            : { [field]: range.valueAsNumber };
-        this.app.edit(this.side, patch, this.adjustFrame);
+        this.app.edit(this.side, { [field]: range.valueAsNumber }, this.avatarSource);
     }
     clearPreviews() {
         this.observer?.disconnect();
@@ -650,6 +653,7 @@ class Panel {
                 const theme = active();
                 return this.changeFont(theme, () => this.fonts.useOriginal(theme, el.checked));
             }
+            case 'followDecor': this.app.edit(this.side, {followDecor:el.checked}); this.draw(true); break;
             case 'personal': this.app.setPersonal(el.checked); this.draw(); break;
             case 'auto':
                 this.app.state.paused = !el.checked;
@@ -728,10 +732,11 @@ class Panel {
             case 'dock': this.dockTop = !this.dockTop; this.draw(); break;
             case 'locate': this.locateAvatar(); break;
             case 'side': this.side = v; this.draw(); break;
-            case 'target': this.adjustFrame = v === 'frame'; this.draw(); break;
+            case 'target': this.avatarTarget = v; this.draw(); break;
+            case 'decoration': this.decoration = v; this.draw(); break;
             case 'less': case 'plus':
                 this.adjust(v,Number(this.$('#field-'+v).value)+(action === 'less' ? -1 : 1)); break;
-            case 'reset': this.app.edit(this.side, null, this.adjustFrame); this.draw(); break;
+            case 'reset': this.app.edit(this.side, null, this.avatarSource); this.draw(); break;
             case 'scope': this.global = v === '1'; this.draw(); break;
             case 'catalog':
                 this.online = v === '1'; this.draw();

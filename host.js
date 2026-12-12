@@ -2,6 +2,7 @@ import { getThemeObject } from '/scripts/power-user.js';
 import { getCurrentUserHandle } from '/scripts/user.js';
 import { is_send_press, saveSettings } from '/script.js';
 import { SIDES, avatarSelector, avatarCSS, diskKey, prepareFiles, removeReferences, transition } from './core.js';
+import { measureRegions } from './avatar-region.js';
 import { FontLibrary } from './fonts.js';
 import { chatPosition, previewStyles } from './preview.js';
 
@@ -49,28 +50,38 @@ function transformBase(target, width) {
     };
 }
 
+function geometry(face, image) {
+    const message = face.closest('.mes').getBoundingClientRect();
+    const box = face.getBoundingClientRect(), photo = image?.getBoundingClientRect();
+    return {
+        left:box.left - message.left, top:box.top - message.top,
+        cx:photo && photo.left + photo.width / 2 - message.left,
+        cy:photo && photo.top + photo.height / 2 - message.top,
+    };
+}
+
 function measureAvatar(face) {
     const image = face.querySelector('img');
-    const box = face.getBoundingClientRect(), photo = image?.getBoundingClientRect();
-    if (!photo?.width || !photo.height) return null;
-    const style = getComputedStyle(face);
-    const picture = getComputedStyle(image);
-    // Keep the actual clipping bounds, even if a larger photo extends past them.
-    const clipped = !!box.width && !!box.height && /hidden|clip/.test(style.overflow);
-    const viewport = clipped ? box : photo;
-    const radius = clipped ? style.borderRadius : picture.borderRadius;
+    const photo = image?.getBoundingClientRect();
+    const box = face.getBoundingClientRect();
+    if ((!photo?.width || !photo.height) && (!box.width || !box.height)) return null;
+    const picture = photo?.width && photo.height ? getComputedStyle(image) : null;
     return {
-        face, height:photo.height, localWidth:image.offsetWidth, localHeight:image.offsetHeight,
-        hasClipPath:picture.clipPath !== 'none',
-        mask:picture.maskImage && picture.maskImage !== 'none' ? picture.mask : '',
-        ...transformBase(image, photo.width),
-        frame:{
-            width:viewport.width, height:viewport.height, clipped,
-            x:(viewport.left + viewport.right - photo.left - photo.right) / 2,
-            y:(viewport.top + viewport.bottom - photo.top - photo.bottom) / 2,
-            radius:radius === '0px' ? '' : radius,
-        },
+        face, image, original:geometry(face, image), ...measureRegions(face),
+        imageWidth:picture?.width, imageHeight:picture?.height,
+        ...(picture ? transformBase(image, photo.width) : {width:box.width,dx:0,dy:0,matrix:''}),
     };
+}
+
+// Changing a containing block can re-center a flex child or move a 50%-anchored
+// decoration. Cancel just that displacement, keeping the user's own pan/zoom.
+function alignment(base, item) {
+    const {original, face, image} = base;
+    const current = geometry(face, image);
+    const x = original.cx + (item.x || 0) - current.cx;
+    const y = original.cy + (item.y || 0) - current.cy;
+    const container = {x:current.left-original.left, y:current.top-original.top};
+    return {x:Math.abs(x) > .001 ? x : 0, y:Math.abs(y) > .001 ? y : 0, container};
 }
 
 function avatarBase(side) {
@@ -136,7 +147,7 @@ export class Wardrobe {
         this.applyAvatar();
         this.save();
     }
-    edit(side, patch, frame = false) {
+    edit(side, patch, region = null) {
         let p = this.effective();
         if (!p) {
             p = { theme: active(), avatar: '' };
@@ -145,9 +156,22 @@ export class Wardrobe {
         // Keep v1.2.6 picture settings at the top level. Copy on write so
         // personal changes cannot leak into the shared theme profile.
         const next = { ...p[side] };
-        if (frame) {
-            if (patch) next.crop = patch;
-            else delete next.crop;
+        if (region) {
+            // Deltas keep percentage and calc() based themes responsive on rotation.
+            const regions = { ...next.regions };
+            const changes = { ...regions[region.id] };
+            if (patch) {
+                for (const [key, value] of Object.entries(patch)) {
+                    changes[key] = value - Math.round(region[key]);
+                    if (!changes[key]) delete changes[key];
+                }
+            }
+            if (patch && Object.keys(changes).length) regions[region.id] = changes;
+            else delete regions[region.id];
+            if (Object.keys(regions).length) next.regions = regions;
+            else delete next.regions;
+            // Old header transforms and image crops have no container equivalent.
+            delete next.area; delete next.frame; delete next.crop;
         } else if (patch) Object.assign(next, patch);
         else { delete next.size; delete next.x; delete next.y; }
         if (Object.keys(next).length) p[side] = next;
@@ -171,11 +195,24 @@ export class Wardrobe {
         if (refresh || sides.some(side => !this.bases[side]?.face.isConnected)) {
             // Measure once in the untouched theme, never against our previous
             // scale. Disable transitions for this layout read and reuse it while dragging.
-            this.avatarStyle.textContent = '#chat#chat .mesAvatarWrapper .avatar,#chat#chat .mesAvatarWrapper .avatar img{transition:none!important}';
+            this.avatarStyle.textContent = `
+                #chat#chat .mesAvatarWrapper .avatar, #chat#chat .mesAvatarWrapper .avatar img,
+                #chat#chat .mesAvatarWrapper::before, #chat#chat .mesAvatarWrapper::after,
+                #chat#chat .mesAvatarWrapper .avatar::before, #chat#chat .mesAvatarWrapper .avatar::after {transition:none!important}`;
             this.bases = {};
             for (const side of sides) this.bases[side] = avatarBase(side);
         }
         this.avatarStyle.textContent = avatarCSS(profile, this.bases);
+        const shifts = {};
+        for (const side of sides) {
+            const base = this.bases[side];
+            if (!base) continue;
+            base.shift = null;
+            if (!base.container || !profile[side].regions?.container) continue;
+            const shift = base.shift = alignment(base, profile[side]);
+            if (shift.x || shift.y || base.decorations.length) shifts[side] = shift;
+        }
+        if (Object.keys(shifts).length) this.avatarStyle.textContent = avatarCSS(profile, this.bases, shifts);
     }
     sync(force = false) {
         if (!force && this.lastTheme === active()) return;
@@ -211,12 +248,19 @@ export class Wardrobe {
         select().addEventListener('change', () => this.onPreviewCancel?.(), true);
         select().addEventListener('change', () => queueMicrotask(() => this.sync()));
         new MutationObserver(() => this.sync()).observe(select(), { childList: true });
+        // The CSS editor can update the active theme without changing its name.
+        const custom = document.getElementById('custom-style');
+        if (custom) new MutationObserver(() => {
+            this.applyAvatar(true);
+            this.onAvatarLayout?.();
+        }).observe(custom, {childList:true, characterData:true, subtree:true});
         // A saved theme can activate before its first message has been rendered.
         const chat = document.getElementById('chat');
         if (chat) {
             new MutationObserver(() => {
                 const profile = this.effective();
                 if (SIDES.some(side => profile?.[side] && !this.bases[side]?.face.isConnected)) this.applyAvatar(true);
+                this.onAvatarLayout?.();
             }).observe(chat, { childList:true });
             chat.addEventListener('load', e => {
                 const face = e.target.closest?.('.mesAvatarWrapper .avatar');
