@@ -1,8 +1,8 @@
-import { Wardrobe, context, active, names, card, avatarArea } from './host.js';
+import { Wardrobe, context, active, names, card } from './host.js';
 import { avatarSelector, avatarLimits, clamp, keyOf } from './core.js';
 import { builtins, online, fontURL, requestOnline, typeFields } from './fonts.js';
 
-const version = '1.2.7';
+const version = '1.2.8';
 const paths = {
     moon:'M20.9 13.4A9 9 0 0 1 10.6 3.1a9 9 0 1 0 10.3 10.3Z',
     sun:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5',
@@ -32,7 +32,7 @@ class Panel {
         this.fonts = app.fonts;
         this.tab = 0;
         this.side = 'bot';
-        this.adjustArea = false;
+        this.adjustFrame = false;
         this.global = false;
         this.query = '';
         this.selected = new Set();
@@ -102,7 +102,7 @@ class Panel {
         app.onAvatarLayout = (side = this.side) => {
             if (!this.isOpen || this.tab !== 2 || this.page || side !== this.side) return;
             const range = this.$('#field-size');
-            const width = this.app.avatarWidth(this.side, this.adjustArea);
+            const width = this.app.avatarWidth(this.side, this.adjustFrame);
             const { size } = avatarLimits(width);
             range.min = size[0];
             range.max = size[1];
@@ -361,10 +361,11 @@ class Panel {
         const top = Math.max(area.top, this.dockTop ? panel.bottom : 0);
         const bottom = Math.min(area.bottom, this.dockTop ? innerHeight : panel.top);
         const center = (top + bottom) / 2;
+        const useFrame = this.adjustFrame && !this.app.avatarMetrics(this.side)?.frame.virtual;
         let nearest;
         for (const box of document.querySelectorAll(avatarSelector(this.side))) {
             const photo = box.querySelector('img');
-            const face = this.adjustArea ? avatarArea(box) : (photo?.offsetWidth ? photo : box);
+            const face = useFrame || !photo?.offsetWidth ? box : photo;
             const rect = face.getBoundingClientRect();
             if (!rect.height || !rect.width || getComputedStyle(face).visibility === 'hidden') continue;
             const offset = rect.top + rect.height / 2 - center;
@@ -381,13 +382,13 @@ class Panel {
     }
     avatarSettings() {
         const settings = this.app.effective()?.[this.side];
-        return this.adjustArea ? settings?.area : settings;
+        return this.adjustFrame ? settings?.frame : settings;
     }
     avatar() {
         const mine = this.side === 'user', current = card();
         const personal = !!current && !!this.app.profile(current.avatar);
         const p = this.avatarSettings() || {};
-        const width = this.app.avatarWidth(this.side, this.adjustArea);
+        const width = this.app.avatarWidth(this.side, this.adjustFrame);
         const labels = { size:'大小', x:'左右', y:'上下' };
         const sliders = Object.entries(avatarLimits(width)).map(([field,limits]) => {
             const [min,max] = limits;
@@ -401,10 +402,10 @@ class Panel {
         const hidden = context().powerUserSettings.hideChatAvatars_enabled || context().powerUserSettings.chat_display === 2;
         return `<div class="scroll tune"><div class="line">
             <div class="segments grow">${btn('side','角色',mine ? '' : 'on',data('bot'))}${btn('side','自己',mine ? 'on' : '',data('user'))}</div>
-            ${btn('locate','定位头像','plain')}${btn('reset',icon('reset',16)+(this.adjustArea ? '还原区域' : '还原图片'),'plain')}</div>
+            ${btn('locate','定位头像','plain')}${btn('reset',icon('reset',16)+(this.adjustFrame ? '还原头像框' : '还原图片'),'plain')}</div>
             <div class="segments target" role="group" aria-label="调整对象">
-                ${btn('target','头像图片',this.adjustArea?'':'on',data('picture')+' aria-pressed="'+!this.adjustArea+'"')}
-                ${btn('target','头像区域',this.adjustArea?'on':'',data('area')+' aria-pressed="'+this.adjustArea+'"')}
+                ${btn('target','头像图片',this.adjustFrame?'':'on',data('picture')+' aria-pressed="'+!this.adjustFrame+'"')}
+                ${btn('target','头像框',this.adjustFrame?'on':'',data('frame')+' aria-pressed="'+this.adjustFrame+'"')}
             </div>
             ${hidden ? '<small class="warning">当前模式可能隐藏头像，请在酒馆设置中打开头像显示。</small>' : ''}
             ${sliders}
@@ -416,7 +417,7 @@ class Panel {
         const range = this.$('#field-'+field);
         range.value = value; // The range input enforces this avatar's min, max and step.
         range.parentElement.querySelector('output').textContent = range.value;
-        this.app.edit(this.side, { [field]: Number(range.value) }, this.adjustArea);
+        this.app.edit(this.side, { [field]: Number(range.value) }, this.adjustFrame);
     }
     clearPreviews() {
         this.observer?.disconnect();
@@ -512,7 +513,7 @@ class Panel {
                 '<small>本机导入</small>';
             const checked = choice === name;
             return btn(this.multi ? 'pick' : 'useFont', (this.multi ? this.check(name) : '') +
-                `<span class="info"><b>${esc(name)}</b>${sub}</span>${this.multi ? '' : `<span class="status">${checked ? icon('tick',15)+(inherited ? '默认' : '已选') : '使用'}</span>`}`,
+                `<span class="info"><b title="${esc(name)}">${esc(name)}</b>${sub}</span>${this.multi ? '' : `<span class="status">${checked ? icon('tick',15)+(inherited ? '默认' : '已选') : '使用'}</span>`}`,
                 'row type '+(checked ? 'active ' : '')+(family || remote ? '' : 'noSample'),data(name));
         };
         const remote = this.online && !this.multi;
@@ -707,10 +708,10 @@ class Panel {
             case 'dock': this.dockTop = !this.dockTop; this.draw(); break;
             case 'locate': this.locateAvatar(); break;
             case 'side': this.side = v; this.draw(); break;
-            case 'target': this.adjustArea = v === 'area'; this.draw(); break;
+            case 'target': this.adjustFrame = v === 'frame'; this.draw(); break;
             case 'less': case 'plus':
                 this.adjust(v,Number(this.$('#field-'+v).value)+(action === 'less' ? -1 : 1)); break;
-            case 'reset': this.app.edit(this.side, null, this.adjustArea); this.draw(); break;
+            case 'reset': this.app.edit(this.side, null, this.adjustFrame); this.draw(); break;
             case 'scope': this.global = v === '1'; this.draw(); break;
             case 'catalog':
                 this.online = v === '1'; this.draw();

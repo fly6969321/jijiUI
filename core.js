@@ -117,20 +117,21 @@ export function clamp([min, max], n) {
     return Math.max(min, Math.min(max, Math.round(Number(n) || 0)));
 }
 
-export const avatarAreaSelector = side =>
-    `#chat .mes[is_user="${side === 'user'}"]:not([is_system="true"]) .mesAvatarWrapper`;
-export const avatarSelector = side => avatarAreaSelector(side) + ' .avatar';
+export const avatarSelector = side =>
+    `#chat .mes[is_user="${side === 'user'}"]:not([is_system="true"]) .mesAvatarWrapper .avatar`;
 
-// The picture and the surrounding area each have their own unmodified
-// dimensions and pivot. Compose their transforms through the DOM hierarchy.
-function transformCSS(selector, item, base) {
-    if (!item) return '';
+// The inner frame and its image have independent sizes and transform origins.
+// The message header (.mesAvatarWrapper) must never be a transform target.
+function adjustment(item, base) {
     const limits = avatarLimits(base?.width ?? 0);
-    const x = clamp(limits.x, item.x), y = clamp(limits.y, item.y);
-    // Retain fractional layout pixels so the first step is exactly 1px.
-    const delta = item.size != null && base?.width ? clamp(limits.size, item.size) - Math.round(base.width) : 0;
-    if (!x && !y && !delta) return '';
+    const x = clamp(limits.x, item?.x), y = clamp(limits.y, item?.y);
+    // Keep fractional layout pixels so the first step is exactly 1px.
+    const delta = item?.size != null && base?.width ? clamp(limits.size, item.size) - Math.round(base.width) : 0;
+    return { x, y, ratio:delta ? (base.width + delta) / base.width : 1 };
+}
 
+function transformCSS(selector, { x, y, ratio }, base, extra = '') {
+    if (!x && !y && ratio === 1 && !extra) return '';
     const rules = [];
     let move = '';
     if (x || y) {
@@ -138,26 +139,46 @@ function transformCSS(selector, item, base) {
         if (base?.translated) move = `translate(${x}px,${y}px) `;
         else rules.push(`translate:${x}px ${y}px!important`);
     }
-    if (delta || move) {
-        const ratio = delta ? (base.width + delta) / base.width : 1;
+    if (ratio !== 1 || move) {
         const dx = base.dx * (1 - ratio), dy = base.dy * (1 - ratio);
         const center = dx || dy ? `translate(${dx}px,${dy}px) ` : '';
-        const scale = delta ? `scale(${ratio})` : '';
+        const scale = ratio !== 1 ? `scale(${ratio})` : '';
         rules.push(`transform:${move}${base.matrix} ${center}${scale}!important`);
     }
-    return `${selector}{${rules.join(';')};transition:none!important}`;
+    return `${selector}{${extra}${rules.join(';')};transition:none!important}`;
+}
+
+// A layout row is not a frame. When there is no separate box, crop in the
+// image's own coordinates without moving the row or replacing a theme mask.
+function imageWindow({ x, y, ratio }, base) {
+    if (!base.canCrop || !base.width || !base.height) return '';
+    const inset = shift => Math.max(0, ((ratio - 1) / 2 + shift) / ratio) * 100 + '%';
+    const dx = x / base.width, dy = y / base.height;
+    return `clip-path:inset(${inset(-dy)} ${inset(dx)} ${inset(dy)} ${inset(-dx)})!important;`;
 }
 
 export function avatarCSS(profile, bases = {}) {
     return SIDES.flatMap(side => {
         const item = profile?.[side];
         if (!item) return [];
-        const wrapper = avatarAreaSelector(side).replace('#chat', '#chat#chat');
-        const face = wrapper + ' .avatar';
+        const selector = avatarSelector(side).replace('#chat', '#chat#chat');
         const base = bases[side];
+        // The v1.2.7 area measured the entire header. Never reuse that width.
+        const frame = adjustment(item.frame, base?.frame);
+        const picture = adjustment(item, base);
+        const changed = frame.x || frame.y || frame.ratio !== 1;
+        if (base?.frame?.virtual && changed) {
+            const combined = {
+                x:frame.x + frame.ratio * picture.x,
+                y:frame.y + frame.ratio * picture.y,
+                ratio:frame.ratio * picture.ratio,
+            };
+            return [transformCSS(selector + ' img', combined, base, imageWindow(picture, base))];
+        }
+        const clip = changed && base?.frame?.clip ? 'overflow:clip!important;' : '';
         return [
-            transformCSS(base?.area?.onFace ? face : wrapper, item.area, base?.area),
-            transformCSS(base?.image ? face + ' img' : face, item, base),
+            transformCSS(selector, frame, base?.frame, clip),
+            transformCSS(selector + ' img', picture, base),
         ];
     }).filter(Boolean).join('\n');
 }

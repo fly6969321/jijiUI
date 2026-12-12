@@ -38,14 +38,6 @@ function css(id) {
     return node;
 }
 
-export function avatarArea(face) {
-    const wrapper = face.closest('.mesAvatarWrapper');
-    const rect = wrapper?.getBoundingClientRect();
-    // display:contents wrappers and wrappers around absolutely positioned
-    // children can lack a box. Use the inner frame in that case.
-    return rect?.width && rect.height ? wrapper : face;
-}
-
 function transformBase(target, width) {
     const style = getComputedStyle(target);
     const [ox, oy] = style.transformOrigin.split(' ').map(parseFloat);
@@ -60,19 +52,23 @@ function transformBase(target, width) {
 function measureAvatar(face) {
     const image = face.querySelector('img');
     const box = face.getBoundingClientRect(), photo = image?.getBoundingClientRect();
-    const area = avatarArea(face);
-    // A theme can stretch .avatar across the message and center a much smaller
-    // picture inside it. Keep that frame separate from the image.
-    const useImage = !!photo?.width && !!photo.height && (
-        area === face ||
-        Math.abs(box.width - photo.width) > 3 || Math.abs(box.height - photo.height) > 3 ||
-        Math.abs(box.left - photo.left) > 3 || Math.abs(box.top - photo.top) > 3);
-    const width = (useImage ? photo : box).width;
-    if (!width) return null;
+    if (!photo?.width || !photo.height) return null;
+    const style = getComputedStyle(face);
+    const picture = getComputedStyle(image);
+    // An oversized alignment row (or display:contents) has no usable frame
+    // of its own. Anchor the window at the picture, never at the header.
+    const virtual = !box.width || !box.height ||
+        (box.width > photo.width * 1.5 && box.height <= photo.height * 1.5);
+    const unmasked = s => s.clipPath === 'none' && (!s.maskImage || s.maskImage === 'none');
+    // Even when both rectangles coincide, photo adjustments belong to the
+    // image only. Keep borders, masks and decorative pseudo-elements separate.
     return {
-        face, image:useImage,
-        ...transformBase(useImage ? image : face, width),
-        area:{ ...transformBase(area, area.getBoundingClientRect().width), onFace:area === face },
+        face, height:photo.height, canCrop:unmasked(picture),
+        ...transformBase(image, photo.width),
+        frame:virtual ? {width:photo.width, virtual:true} : {
+            ...transformBase(face, box.width),
+            clip:style.overflow === 'visible' && unmasked(style),
+        },
     };
 }
 
@@ -139,7 +135,7 @@ export class Wardrobe {
         this.applyAvatar();
         this.save();
     }
-    edit(side, patch, area = false) {
+    edit(side, patch, frame = false) {
         let p = this.effective();
         if (!p) {
             p = { theme: active(), avatar: '' };
@@ -148,9 +144,9 @@ export class Wardrobe {
         // Keep v1.2.6 picture settings at the top level. Copy on write so
         // personal changes cannot leak into the shared theme profile.
         const next = { ...p[side] };
-        if (area) {
-            if (patch) next.area = { ...next.area, ...patch };
-            else delete next.area;
+        if (frame) {
+            if (patch) next.frame = { ...next.frame, ...patch };
+            else delete next.frame;
         } else if (patch) Object.assign(next, patch);
         else { delete next.size; delete next.x; delete next.y; }
         if (Object.keys(next).length) p[side] = next;
@@ -159,10 +155,13 @@ export class Wardrobe {
         this.applyAvatar();
         this.save();
     }
-    avatarWidth(side, area = false) {
+    avatarMetrics(side) {
         const cached = this.bases[side];
-        const base = this.effective()?.[side] && cached?.face.isConnected ? cached : avatarBase(side);
-        return (area ? base?.area.width : base?.width) ||
+        return this.effective()?.[side] && cached?.face.isConnected ? cached : avatarBase(side);
+    }
+    avatarWidth(side, frame = false) {
+        const base = this.avatarMetrics(side);
+        return (frame ? base?.frame.width : base?.width) ||
             parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--avatar-base-width')) || 50;
     }
     applyAvatar(refresh = false) {
@@ -176,7 +175,7 @@ export class Wardrobe {
         if (refresh || sides.some(side => !this.bases[side]?.face.isConnected)) {
             // Measure once in the untouched theme, never against our previous
             // scale. Disable transitions for this layout read and reuse it while dragging.
-            this.avatarStyle.textContent = '#chat#chat .mesAvatarWrapper,#chat#chat .mesAvatarWrapper .avatar,#chat#chat .mesAvatarWrapper .avatar img{transition:none!important}';
+            this.avatarStyle.textContent = '#chat#chat .mesAvatarWrapper .avatar,#chat#chat .mesAvatarWrapper .avatar img{transition:none!important}';
             this.bases = {};
             for (const side of sides) this.bases[side] = avatarBase(side);
         }

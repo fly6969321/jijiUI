@@ -54,6 +54,23 @@ test('头像移动不改宽高，独立控制两侧，排除系统消息',()=>{
     assert.match(css,/:not\(\[is_system="true"\]\)/);
     assert.equal(avatarCSS(null).trim(),'');
 });
+test('头像框和图片用不同元素，旧版整块头图的调整值不再生效',()=>{
+    const metrics = {width:68, dx:0, dy:0, matrix:''};
+    const bases = {bot:{...metrics, frame:metrics}};
+    const area = {size:375, x:75, y:-30};
+    assert.equal(avatarCSS({bot:{area}}, bases),'');
+    const css = avatarCSS({bot:{area, x:3, frame:{size:67,y:2}}}, bases);
+    assert.doesNotMatch(css,/\.mesAvatarWrapper\s*\{/);
+    assert.match(css,/\.avatar\{translate:0px 2px!important;transform: scale\(/);
+    assert.match(css,/\.avatar img\{translate:3px 0px!important/);
+    assert.doesNotMatch(css,/75px|375px|-30px/);
+});
+test('整行居中布局保留主题自带的裁切形状',()=>{
+    const bot = {width:50, height:50, dx:0, dy:0, matrix:'', canCrop:false, frame:{width:50, virtual:true}};
+    const css = avatarCSS({bot:{size:60,frame:{size:45,x:4}}}, {bot});
+    assert.match(css,/\.avatar img\{translate:4px 0px/);
+    assert.doesNotMatch(css,/clip-path|overflow|\.avatar\{/);
+});
 test('横幅头像范围覆盖真实宽度，保留小数像素，每步只调整一个像素',()=>{
     assert.deepEqual(avatarLimits(50).size, [16,160]);
     for (const width of [159.5, 160, 337, 337.75, 722]) {

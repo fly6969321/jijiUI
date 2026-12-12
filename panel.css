@@ -129,9 +129,13 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--green); }
 .preview .switch,.typography .slider { min-height:40px; background:var(--card); border:1px solid var(--rule); border-radius:11px; }
 .preview .switch { padding:3px 10px; }
 .preview .switch + .switch,.typography .slider + .slider { margin-top:5px; }
-.sample { font-weight:400; font-size:17px; margin-top:1px; }
-.row.type { padding-block:3px; min-height:46px; line-height:1.2; margin-bottom:6px; border-radius:12px; }
-.type b { color:var(--muted); font-size:11px; }
+.row.type { min-height:38px; padding-block:2px; line-height:1.3; gap:7px; margin-bottom:5px; border-radius:11px; }
+.type .info { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:center; gap:8px; }
+.type .info > * { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; margin:0; }
+.type b { color:var(--muted); font-size:13px; }
+.sample { font-weight:400; font-size:17px; line-height:1.55; }
+.type .status { min-width:48px; justify-content:flex-end; }
+.type.noSample .info { grid-template-columns:minmax(0,1fr) auto; }
 .section { font-size:13px; font-weight:600; color:var(--green); padding:9px 0; }
 .caption { display:block; margin:12px auto; }
 .pageTitle { font-size:18px; font-weight:650; overflow-wrap:anywhere; padding:14px var(--pad) 8px; }
@@ -156,6 +160,10 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--green); }
   footer { gap:6px; }
   footer button { padding-inline:9px; }
   .row { gap:9px; }
+  .row.type { gap:5px; padding-inline:7px; }
+  .type .info { grid-template-columns:minmax(0,52fr) minmax(0,48fr); gap:5px; }
+  .type b { font-size:12px; }
+  .sample { font-size:16px; }
   .slider { gap:6px; }
 }
 @media(max-height:530px) {
@@ -189,9 +197,9 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--green); }
 .catalog button { padding:0 4px; color:var(--muted); font-size:14px; line-height:1.3; font-weight:500; border-radius:0; border-bottom:2px solid transparent; }
 .catalog button.on { color:var(--green); font-weight:700; border-color:currentColor; }
 .onlineNote { display:block; margin:0 0 12px; }
-.type.noSample b { font-size:15px; color:var(--ink); }
-.pending { font-size:13px; color:var(--muted); line-height:20px; margin-top:1px; }
-.retry { display:flex; min-height:37px; margin:-5px auto 8px; font-size:13px; }
+.type.noSample b { color:var(--ink); }
+.pending { font-size:12px; color:var(--muted); line-height:20px; }
+.retry { display:flex; min-height:37px; margin:-4px auto 8px; font-size:13px; }
 .typography { margin-bottom:6px; padding-top:2px; }
 .typography .line { padding:0 3px; }
 .typography b { font-weight:600; font-size:14px; }
