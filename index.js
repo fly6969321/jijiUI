@@ -1,0 +1,469 @@
+import { Wardrobe, context, active, names, card } from './host.js';
+import { clamp, keyOf, LIMITS } from './core.js';
+import { builtins, online, fontURL } from './fonts.js';
+
+const paths = {
+    close:'m6 6 12 12M18 6 6 18', search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
+    add:'M12 5v14M5 12h14', minus:'M5 12h14', tick:'m4 13 5 5L20 6',
+    arrow:'m9 6 6 6-6 6', reset:'M4 10a8 8 0 1 1 1 7M4 4v6h6',
+    select:'M3 8V5a2 2 0 0 1 2-2h13M3 12v6M8 7h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V8Zm3 7 2 2 4-5',
+    up:'M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
+    bin:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+    link:'m10 13 4-4m-5 1-4 4a4 4 0 0 0 5 5l3-3m-2-9 3-3a4 4 0 0 1 6 6l-3 3',
+};
+const icon = (id, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[id]}"/></svg>`;
+const esc = s => String(s ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
+const btn = (id, label, cls = '', extra = '') => `<button type="button" class="${cls}" data-do="${id}" ${extra}>${label}</button>`;
+const data = s => `data-value="${esc(s)}"`;
+const toggle = (id, label, on) => `<label class="switch">${label}<input type="checkbox" data-toggle="${id}" ${on ? 'checked' : ''}></label>`;
+const mark = size => `<img class="jj-theme-icon" alt="" src="${esc(new URL('./icon.png', import.meta.url).href)}" width="${size}" height="${size}" draggable="false">`;
+const tabs = ['美化库','角色绑定','头像','字体库'];
+const sample = '月色落在窗前';
+
+class Panel {
+    constructor(app) {
+        this.app = app;
+        this.fonts = app.fonts;
+        this.tab = 0;
+        this.side = 'bot';
+        this.global = false;
+        this.query = '';
+        this.selected = new Set();
+        this.limit = 60;
+        this.palettes = new Map();
+        const host = document.createElement('div');
+        host.id = 'jiji-wardrobe';
+        document.body.append(host);
+        this.root = host.attachShadow({ mode: 'open' });
+        this.$ = sel => this.root.querySelector(sel);
+        this.root.innerHTML = `<link rel="stylesheet" href="${esc(new URL('./panel.css', import.meta.url).href)}">
+          <dialog aria-label="叽叽主题"><div class="panel">
+            <header>${mark(42)}<h1>叽叽主题</h1>
+              <span class="headerNote"></span>${btn('close',icon('close',22),'square','aria-label="关闭"')}</header>
+            <nav></nav><div class="notice" role="status" hidden></div><div class="screen"></div>
+            <input type="file" id="themeFiles" accept=".json,.css,application/json,text/css" multiple hidden>
+            <input type="file" id="fontFiles" accept=".ttf,.otf,.woff,.woff2" multiple hidden>
+          </div></dialog>`;
+        this.modal = this.$('dialog');
+        this.screen = this.$('.screen');
+        this.modal.addEventListener('cancel', e => { if (e.target === this.modal) { e.preventDefault(); this.close(); } });
+        this.modal.addEventListener('click', e => {
+            if (e.target === this.modal) {
+                const rect = this.modal.getBoundingClientRect();
+                if (e.clientY < rect.top || e.clientX < rect.left || e.clientX > rect.right || e.clientY > rect.bottom) this.close();
+                return;
+            }
+            const b = e.target.closest('button');
+            if (b && !this.busy) void this.run(() => this.click(b.dataset.do, b.dataset.value));
+        });
+        this.modal.addEventListener('input', e => {
+            const el = e.target;
+            if (el.id === 'query') {
+                this.query = el.value;
+                this.limit = 60;
+                this.drawRows();
+            }
+            if (el.dataset.field) this.adjust(el.dataset.field, el.value);
+        });
+        this.modal.addEventListener('change', e => { if (!this.busy) void this.run(() => this.change(e.target)); });
+        for (const type of ['keydown','keyup','keypress']) this.modal.addEventListener(type, e => e.stopPropagation());
+        app.onUpdate = () => { if (this.modal.open && !this.busy && !this.page) this.draw(); };
+        app.onFontUpdate = () => {
+            if (this.modal.open && this.tab === 3 && !this.page && !this.busy) this.draw(true);
+        };
+        this.fonts.ready.then(() => { if (this.modal.open && this.tab === 3 && !this.busy) this.draw(); });
+    }
+    open() {
+        if (this.modal.open) return;
+        this.reset();
+        this.draw();
+        this.modal.showModal();
+        if (!this.palettes.size) this.colors();
+    }
+    async colors() {
+        try {
+            this.palettes = await this.app.palettes();
+            if (this.modal.open && !this.page && this.tab === 0 && !this.busy) this.drawRows(true);
+        } catch { /* Still usable if the palette request fails. */ }
+    }
+    reset() {
+        this.multi = false;
+        this.page = null;
+        this.query = '';
+        this.limit = 60;
+        this.selected.clear();
+        this.notice('');
+    }
+    close() {
+        if (this.busy) return;
+        if (this.page || this.multi) { this.reset(); this.draw(); }
+        else this.modal.close();
+    }
+    notice(message, sticky = false) {
+        clearTimeout(this.timer);
+        const bar = this.$('.notice');
+        bar.textContent = message;
+        bar.hidden = !message;
+        if (message && !sticky) this.timer = setTimeout(() => { bar.hidden = true; }, 3300);
+    }
+    async run(task) {
+        try { await task(); }
+        catch (e) {
+            console.error('[叽叽主题]', e);
+            this.notice(e.name === 'QuotaExceededError' ? '本机空间不足，请清理后重试' : e.message || '操作失败，请重试');
+        } finally {
+            this.busy = false;
+            this.$('.panel').inert = false;
+        }
+    }
+    wait(msg) {
+        this.busy = true;
+        this.$('.panel').inert = true;
+        this.notice(msg, true);
+    }
+    draw(keep = false) {
+        const top = keep ? this.$('.scroll')?.scrollTop || 0 : 0;
+        this.modal.classList.toggle('compact', this.tab === 2 && !this.page);
+        this.modal.classList.toggle('dockTop', !!this.dockTop);
+        this.$('.headerNote').textContent = this.page ? '' : this.tab === 0 ? `${names().length + this.app.pending.size} 套美化` : active();
+        if (this.tab === 2 && !this.page) {
+            this.$('.headerNote').innerHTML = btn('dock', this.dockTop ? '面板移到底部' : '面板移到顶部', 'plain');
+        }
+        this.$('nav').hidden = !!this.page;
+        this.$('nav').innerHTML = tabs.map((t,i) => btn('tab',t,i === this.tab ? 'on' : '',data(i) + ` aria-pressed="${this.tab === i}"`)).join('');
+        if (this.page) this.screen.innerHTML = this.page;
+        else if (this.tab === 2) this.screen.innerHTML = this.avatar();
+        else if (this.tab === 3) this.screen.innerHTML = this.fontPage();
+        else {
+            this.screen.innerHTML = `<div class="tools">
+                <label class="search">${icon('search')}<input id="query" type="search" placeholder="${this.tab ? '搜索角色名或卡片文件名' : '搜索美化'}" value="${esc(this.query)}"></label>
+                ${this.tab ? '' : btn('multi',this.multi ? '取消' : icon('select')+'多选','soft')}</div>
+                ${this.tab ? toggle('auto','切换角色时自动换美化',!this.app.state.paused) : this.reloadBar()}
+                <div class="scroll rows"></div><footer></footer>`;
+            this.drawRows();
+        }
+        if (top && this.$('.scroll')) this.$('.scroll').scrollTop = top;
+    }
+    reloadBar() {
+        return this.app.needsReload ? `<div class="tip">刷新后同步酒馆美化列表${btn('reload','刷新酒馆','plain')}</div>` : '';
+    }
+    rows() {
+        const q = keyOf(this.query.trim());
+        if (this.tab === 1) {
+            const sorted = Object.values(context().characters).filter(c => c?.avatar && c.avatar !== 'none' && keyOf(c.name+' '+c.avatar).includes(q));
+            const current = card()?.avatar;
+            const links = new Set(this.app.state.links.map(l => l.avatar));
+            const rank = c => c.avatar === current ? 2 : Number(links.has(c.avatar));
+            return sorted.sort((a,b) => rank(b) - rank(a));
+        }
+        const list = [...this.app.pending, ...names()];
+        return list.filter(n => keyOf(n).includes(q)).sort((a,b) => Number(b === active()) - Number(a === active()));
+    }
+    drawRows(keep = false) {
+        const list = this.$('.rows');
+        if (!list) return;
+        const scroll = keep ? list.scrollTop : 0;
+        const items = this.rows();
+        const count = Math.min(this.limit, items.length);
+        const markup = items.slice(0, count).map(item => this.tab ? this.cardRow(item) : this.themeRow(item)).join('');
+        list.innerHTML = (markup || `<div class="empty">${this.query ? '没有匹配的结果' : this.tab ? '还没有可绑定的角色卡' : '点击下方按钮导入第一套美化'}</div>`)
+            + (count < items.length ? btn('more',`加载更多 · 还有 ${items.length - count} 项`,'plain wide') : '');
+        list.scrollTop = scroll;
+        const foot = this.$('footer');
+        if (this.tab) foot.innerHTML = '<small>单聊按角色卡切换，离开绑定角色后恢复原美化。</small>';
+        else if (this.multi) foot.innerHTML = this.multiFoot(items);
+        else foot.innerHTML = btn('import',icon('up')+'导入美化','primary grow')+'<small>可多选 JSON / CSS</small>';
+    }
+    multiFoot(items, fonts = false) {
+        const all = items.length && items.every(n => this.selected.has(n));
+        const disabled = this.selected.size ? '' : 'disabled';
+        return btn('all', all ? '取消全选' : '全选','plain')+`<small class="grow">已选 ${this.selected.size}</small>`
+            + (fonts ? '' : btn('export','导出','soft',disabled)) + btn('delete',icon('bin')+'删除','danger',disabled);
+    }
+    check(name) {
+        const checked = this.selected.has(name);
+        return `<span class="check ${checked ? 'checked' : ''}">${checked ? icon('tick',16) : ''}</span>`;
+    }
+    themeRow(name) {
+        const current = name === active(), pending = this.app.pending.has(name);
+        const n = this.app.state.links.filter(l => l.theme === name).length;
+        const palette = this.palettes.get(name) || ['#becfc7','#e2ede5','#f3c887'];
+        const colors = palette.map(c => `<i style="background-color:${esc(c)}"></i>`).join('');
+        const sub = [n ? `绑定 ${n} 张卡` : '',this.app.profile('',name) ? '已调头像' : '', this.fonts.choice(name)].filter(Boolean).join(' · ');
+        const status = pending ? '待刷新' : current ? icon('tick',16)+'使用中' : '应用';
+        return btn(this.multi ? 'pick' : pending ? 'reload' : 'apply',
+            (this.multi ? this.check(name) : '') + `<span class="palette">${colors}</span>
+            <span class="info"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>
+            ${!this.multi ? `<span class="status">${status}</span>` : ''}`, 'row '+(current ? 'active' : ''),data(name));
+    }
+    cardRow(c) {
+        const current = card()?.avatar === c.avatar;
+        const link = this.app.link(c.avatar);
+        const url = context().getThumbnailUrl('avatar', c.avatar);
+        return btn('card',`<img loading="lazy" alt="" src="${esc(url)}">
+            <span class="info"><b>${esc(c.name)}${current ? '<em>当前</em>' : ''}</b>
+            <small>${esc(link || c.avatar)}</small></span><span class="status">${link ? '改绑' : '绑定'}${icon('arrow',14)}</span>`,'row '+(current?'active':''),data(c.avatar));
+    }
+    chooseCard(avatar) {
+        const c = Object.values(context().characters).find(x => x?.avatar === avatar);
+        if (!c) throw Error('角色卡已变化，请重新打开');
+        this.target = avatar;
+        const link = this.app.link(avatar);
+        const current = active();
+        const items = names().sort((a,b) => Number(b === current) - Number(a === current));
+        this.page = `<div class="pageTitle">为「${esc(c.name)}」选择美化</div>
+            <small class="subtitle">${esc(avatar)}</small><div class="scroll rows">
+            ${items.map(n => btn('bind',`<span class="info"><b>${esc(n)}</b>${n === active() ? '<small>当前美化</small>' : ''}</span>${n === link ? icon('tick') : ''}`,'row '+(n===link?'active':''),data(n))).join('')}</div>
+            <footer>${btn('back','返回','soft grow')}${link ? btn('bind','解除绑定','danger grow',data('')) : ''}</footer>`;
+        this.draw();
+    }
+    avatar() {
+        const mine = this.side === 'user', current = card();
+        const personal = !!current && !!this.app.profile(current.avatar);
+        const p = this.app.effective()?.[this.side] || {};
+        const face = document.querySelector(`#chat .mes[is_user="${mine}"]:not([is_system="true"]) .mesAvatarWrapper .avatar`);
+        const width = face?.offsetWidth || parseInt(getComputedStyle(document.documentElement).getPropertyValue('--avatar-base-width')) || 50;
+        const labels = { size:'大小', x:'左右', y:'上下' };
+        const sliders = Object.entries(LIMITS).map(([field,[min,max]]) => {
+            const value = clamp(field,p[field] ?? (field === 'size' ? width : 0));
+            const label = labels[field];
+            return `<div class="slider"><label for="field-${field}">${label}<output>${value}</output></label>
+            ${btn('less',icon('minus'),'step',data(field)+` aria-label="${label}减一"`)}
+            <input type="range" id="field-${field}" min="${min}" max="${max}" value="${value}" step="1" data-field="${field}">
+            ${btn('plus',icon('add'),'step',data(field)+` aria-label="${label}加一"`)}</div>`;
+        }).join('');
+        const hidden = context().powerUserSettings.hideChatAvatars_enabled || context().powerUserSettings.chat_display === 2;
+        return `<div class="scroll tune"><div class="line">
+            <div class="segments grow">${btn('side','角色',mine ? '' : 'on',data('bot'))}${btn('side','自己',mine ? 'on' : '',data('user'))}</div>
+            ${btn('reset',icon('reset',16)+'还原','plain')}</div>
+            ${hidden ? '<small class="warning">当前模式可能隐藏头像，请在酒馆设置中打开头像显示。</small>' : ''}
+            ${sliders}
+            ${current ? toggle('personal',`仅对「${esc(current.name)}」单独调整`,personal) : ''}
+            <small>${personal ? '此卡单独保存，关闭开关恢复本套共用值。' : '本套共用 · 负值向左或向上。'} · ${esc(active())}</small>
+        </div>`;
+    }
+    adjust(field, value) {
+        const range = this.$('#field-'+field);
+        range.value = clamp(field, value);
+        range.parentElement.querySelector('output').textContent = range.value;
+        this.app.edit(this.side, { [field]: Number(range.value) });
+    }
+    fontPage() {
+        const f = this.fonts;
+        if (f.error) return `<div class="empty">${esc(f.error)}</div>`;
+        const choice = f.choice(this.global ? null : active());
+        const current = f.active;
+        if (!this.samples) {
+            this.samples = true;
+            for (const id of builtins.values()) {
+                document.fonts.add(new FontFace('JijiSample'+id, `url("${fontURL(id+'-sample')}")`));
+            }
+        }
+        const row = name => {
+            const builtin = !f.names.includes(name) && builtins.get(name);
+            const family = builtin ? 'JijiSample'+builtin : name === f.active ? f.face?.family : '';
+            const sub = family ? `<span class="sample" style="font-family:${family},sans-serif">${sample}</span>` :
+                `<small>${online.get(name)?.[2] || '本机导入'}</small>`;
+            const checked = choice === name;
+            return btn(this.multi ? 'pick' : 'useFont', (this.multi ? this.check(name) : '') +
+                `<span class="info"><b>${esc(name)}</b>${sub}</span>${this.multi ? '' : `<span class="status">${checked ? icon('tick',15)+'已选' : '使用'}</span>`}`,
+                'row type '+(checked ? 'active ' : '')+(family ? '' : 'noSample'),data(name));
+        };
+        const remote = this.online && !this.multi;
+        const switcher = '<div class="catalog">'+
+            btn('catalog','内置字体 · '+builtins.size,remote?'':'on',data(0))+
+            btn('catalog','热门在线 · '+online.size,remote?'on':'',data(1))+'</div>';
+        const sampleStyle = f.face ? `style="font-family:${f.face.family},sans-serif"` : '';
+        return `<div class="scroll fontList">
+            ${this.multi ? '<div class="pageTitle">选择要删除的本机字体</div>' : `
+            <div class="segments">${btn('scope','本套美化',this.global?'':'on',data(0))}${btn('scope','全局默认',this.global?'on':'',data(1))}</div>
+            <div class="preview"><div class="line"><small class="grow">生效中 · ${esc(current || '美化原字体')}</small>
+            ${btn('useFont',this.global?'清除默认':'跟随全局','plain',data('')+(choice?'':' disabled'))}</div>
+            <div class="sentence" ${sampleStyle}>月色落在窗前，风翻过一页书。</div>
+            <small>${this.global ? '只影响没有单独设置字体的美化。' : '本套设置优先于全局默认。'}</small></div>
+            ${toggle('whole','界面也使用所选字体',f.prefs.whole)}${switcher}`}
+            ${remote ? '<small class="onlineNote">由 ZeoSeven 提供，选用后联网加载。断网时可切回内置字体。</small>' : ''}
+            ${!remote && f.names.length ? '<div class="section">本机字体</div>'+f.names.map(row).join('') : ''}
+            ${this.multi ? '' : (!remote && f.names.length ? '<div class="section">随包字体</div>' : '')+Array.from((remote ? online : builtins).keys(),row).join('')}
+            <small class="caption">本机字体和选择记录仅保存在当前浏览器。清除网站数据会移除它们。</small>
+        </div>
+        <footer>${this.multi ? this.multiFoot(f.names,true)+btn('multi','取消','plain') :
+            btn('fontImport',icon('up')+'导入字体','primary grow')+(f.names.length && !remote ? btn('multi','多选','soft') : '<small>TTF / OTF / WOFF / WOFF2</small>')}</footer>`;
+    }
+    showPage(title, details, lines, actions) {
+        this.page = `<div class="pageTitle">${esc(title)}</div><div class="scroll review">
+        <p>${esc(details)}</p>${lines.map(x => `<div>${esc(x)}</div>`).join('')}</div><footer>${actions}</footer>`;
+        this.draw();
+    }
+    report(title, details, lines = [], reload = false) {
+        this.reset();
+        this.showPage(title, details, lines, btn('back','完成','soft grow') + (reload ? btn('reloadNow','刷新酒馆','primary grow') : ''));
+    }
+    async importThemes(files) {
+        this.wait('正在检查美化文件…');
+        const { rows, skipped } = await this.app.plan(files);
+        this.notice('');
+        if (!rows.length) return this.report('没有可导入的美化','请使用酒馆主题 JSON 或 CSS 文件。',skipped);
+        this.imports = rows.map(r => r.item);
+        const note = '同名自动改名，原美化会保留。请仅导入可信来源的美化。' +
+            (rows.some(r => r.external) ? '\n部分 CSS 含外部资源，应用时可能向其他网站请求字体或图片。' : '');
+        this.showPage(`导入 ${rows.length} 套美化`,note,[
+            ...rows.map(r => r.item.name+(r.renamed?' · 已改名':'')+(r.external?' · 外部资源':'')),
+            ...skipped.map(s => '跳过 · '+s),
+        ],btn('back','取消','soft grow')+btn('saveThemes','确认导入','primary grow'));
+    }
+    confirmDelete() {
+        const fonts = this.tab === 3;
+        const items = [...this.selected].filter(n => fonts ? this.fonts.names.includes(n) : n !== active());
+        if (!items.length) return this.notice('正在使用的美化受保护，请先切换到其他美化');
+        const links = this.app.state.links.filter(l => items.includes(l.theme));
+        const bound = links.map(l => l.avatar).join('、');
+        this.toDelete = items;
+        const note = fonts ? '将删除本机字体并清除对应的字体选择。内置字体会保留。' :
+            '将从酒馆永久删除以下美化和对应的头像设置。建议先导出美化。' +
+            (this.selected.has(active()) ? '\n已跳过正在使用的美化。' : '') +
+            (links.length ? `\n以下 ${links.length} 张角色卡将解除绑定，角色卡会保留。\n${bound}` : '');
+        this.showPage(`删除 ${items.length} ${fonts ? '款字体' : '套美化'}？`,note,items,
+            btn('back','取消','soft grow')+btn('confirmDelete','确认删除','danger grow'));
+    }
+    async batch(deleting) {
+        const text = deleting ? '删除' : '导入';
+        this.wait('正在核对酒馆列表…');
+        const { count, failures } = await this.app.batch(deleting ? 'delete' : 'save',
+            deleting ? this.toDelete.map(name => ({ name })) : this.imports,
+            (i,n) => this.wait(`正在${text}… ${i} / ${n}`));
+        const message = count ? '刷新酒馆后同步原生列表。若有未发送的内容，请先保存草稿，再手动刷新。' : '请检查下方信息。';
+        this.report(`已${text} ${count} 套${failures.length ? '，未完成 '+ failures.length +' 项' : ''}`,message,failures,count > 0);
+        this.imports = null;
+        this.toDelete = null;
+    }
+    async applyFont() {
+        await this.fonts.apply(active());
+        this.notice('');
+        this.draw(true);
+    }
+    async change(el) {
+        if (el.files?.length) {
+            const files = [...el.files];
+            el.value = '';
+            if (el.id === 'themeFiles') return this.importThemes(files);
+            await this.fonts.ready;
+            const failures = [];
+            for (const [i,file] of files.entries()) {
+                this.wait(`正在导入字体… ${i+1} / ${files.length}`);
+                try { await this.fonts.add(file.name, await file.arrayBuffer()); }
+                catch (e) { failures.push(file.name + ' · ' + e.message); }
+            }
+            this.online = false;
+            this.report(`已导入 ${files.length - failures.length} 款字体`,'在「本机字体」中点选即可使用。',failures);
+        }
+        switch (el.dataset.toggle) {
+            case 'personal': this.app.setPersonal(el.checked); this.draw(); break;
+            case 'auto':
+                this.app.state.paused = !el.checked;
+                this.app.follow();
+                this.app.save();
+                this.draw(true);
+                break;
+            case 'whole':
+                this.wait('正在更新字体…');
+                await this.fonts.save({ ...this.fonts.prefs, whole: el.checked });
+                await this.applyFont();
+                break;
+        }
+    }
+    async click(action, v) {
+        switch (action) {
+            case 'close': if (this.page) return this.click('back'); this.modal.close(); break;
+            case 'tab': this.reset(); this.tab = Number(v); this.draw(); break;
+            case 'back':
+                this.page = null; this.imports = null; this.toDelete = null;
+                this.notice(''); this.draw(); break;
+            case 'multi': this.multi = !this.multi; this.selected.clear(); this.draw(true); break;
+            case 'more': this.limit += 60; this.drawRows(true); break;
+            case 'all': {
+                const items = this.tab === 3 ? this.fonts.names : this.rows();
+                const all = items.every(n => this.selected.has(n));
+                items.forEach(n => all ? this.selected.delete(n) : this.selected.add(n));
+                this.draw(true); break;
+            }
+            case 'pick': this.selected.has(v) ? this.selected.delete(v) : this.selected.add(v);
+                if (this.tab === 3) this.draw(true); else this.drawRows(true);
+                break;
+            case 'apply':
+                if (v !== active()) { this.app.activate(v); this.draw(); }
+                this.modal.close(); break;
+            case 'import': this.$('#themeFiles').click(); break;
+            case 'export': this.wait('正在导出…'); await this.app.export(this.selected); this.notice('已发起下载'); break;
+            case 'saveThemes': await this.batch(false); break;
+            case 'delete': this.confirmDelete(); break;
+            case 'confirmDelete':
+                if (this.tab !== 3) return this.batch(true);
+                this.wait('正在删除字体…');
+                await this.fonts.remove(new Set(this.toDelete));
+                this.reset(); await this.applyFont(); break;
+            case 'reload':
+                this.showPage('刷新酒馆？','请先保存未发送的内容，刷新后会重新加载聊天。',[],
+                    btn('back','返回','soft grow')+btn('reloadNow','刷新酒馆','primary grow'));
+                break;
+            case 'reloadNow': this.wait('正在保存设置…'); await this.app.reload(); break;
+            case 'card': this.chooseCard(v); break;
+            case 'bind':
+                this.app.bind(this.target,v); this.page = null; this.draw();
+                this.notice(v ? '已绑定 · '+v : '已解除绑定'); break;
+            case 'dock': this.dockTop = !this.dockTop; this.draw(); break;
+            case 'side': this.side = v; this.draw(); break;
+            case 'less': case 'plus':
+                this.adjust(v,Number(this.$('#field-'+v).value)+(action === 'less' ? -1 : 1)); break;
+            case 'reset': this.app.edit(this.side,null); this.draw(); break;
+            case 'scope': this.global = v === '1'; this.draw(); break;
+            case 'catalog': this.online = v === '1'; this.draw(); break;
+            case 'fontImport': this.$('#fontFiles').click(); break;
+            case 'useFont': {
+                this.wait('正在加载字体…');
+                await this.fonts.ready;
+                const target = this.global ? null : active();
+                const old = this.fonts.choice(target);
+                await this.fonts.choose(target,v);
+                try { await this.applyFont(); }
+                catch (err) {
+                    await this.fonts.choose(target,old);
+                    await this.applyFont();
+                    throw err;
+                }
+                if (this.global && this.fonts.choice(active())) this.notice('全局默认已更新，本套美化有单独设置');
+                break;
+            }
+        }
+    }
+}
+
+export function init() {
+    if (document.getElementById('jiji-wardrobe')) return;
+    const app = new Wardrobe();
+    const panel = new Panel(app);
+    const link = document.createElement('div');
+    link.id = 'jiji-wardrobe-open';
+    link.className = 'inline-drawer-header interactable';
+    link.setAttribute('role','button');
+    link.setAttribute('aria-label','叽叽主题');
+    link.tabIndex = 0;
+    link.innerHTML = `<b>${mark(30)}叽叽主题 <small>Theme</small></b><span class="jj-chevron">${icon('arrow',18)}</span>`;
+    const entry = document.createElement('div');
+    entry.className = 'extension_settings';
+    const drawer = document.createElement('div');
+    drawer.className = 'inline-drawer';
+    drawer.append(link);
+    entry.append(drawer);
+    (document.getElementById('extensions_settings2') || document.getElementById('extensions_settings'))?.append(entry);
+    const wand = document.createElement('div');
+    wand.className = 'list-group-item flex-container flexGap5';
+    wand.id = 'jiji-wardrobe-wand';
+    wand.innerHTML = `<div class="extensionsMenuExtensionButton">${mark(22)}</div><span>叽叽主题</span>`;
+    document.getElementById('extensionsMenu')?.append(wand);
+    for (const el of [link,wand]) {
+        el.addEventListener('click', () => panel.open());
+        el.addEventListener('keydown', e => { if (['Enter',' '].includes(e.key)) { e.preventDefault(); panel.open(); } });
+    }
+    app.start();
+}

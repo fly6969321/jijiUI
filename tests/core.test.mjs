@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { prepareFiles, avatarCSS, transition, removeReferences, availableName } from '../core.js';
+
+const snapshot = { name:'', custom_css:'old{}', main_text_color:'rgba(0,0,0,1)', font_scale:1, avatar_style:0 };
+const file = (name,text) => ({ name, text:async()=>text });
+test('兼容 Dark Lite 的两个空字符串开关', async () => {
+    const data = { custom_css:'', enableZenSliders:'', enableLabMode:true };
+    const {rows} = await prepareFiles([file('theme.json',JSON.stringify(data))],
+        { ...snapshot, enableZenSliders:true, enableLabMode:'' },[]);
+    assert.equal(rows[0].item.enableZenSliders,false);
+    assert.equal(rows[0].item.enableLabMode,true);
+});
+
+test('导入自动避开同名、大小写和文件名冲突', async () => {
+    const files = [
+        file('A.css','p{color:pink}'),
+        file('pack.json','\uFEFF{"themes":[{"name":"a","font_scale":1.2},{"name":"月/光","custom_css":"@import url(x);"}]}'),
+    ];
+    const { rows, skipped } = await prepareFiles(files,snapshot,['a','月 光']);
+    assert.equal(skipped.length,0);
+    assert.deepEqual(rows.map(r => r.item.name),['A (2)','a (3)','月 光 (2)']);
+    assert.equal(rows[1].item.custom_css,'');
+    assert.equal(rows[2].external,true);
+    assert.equal(snapshot.custom_css,'old{}');
+});
+
+test('无效文件不打断其他文件，只写入主题字段',async () => {
+    const { rows, skipped } = await prepareFiles([
+        file('oops.json','{'),
+        file('empty.json','{}'),
+        file('bad.json','[{"font_scale":0},{"avatar_style":100}]'),
+        file('real.json','{"name":"春日","custom_css":"body{}","api_key":"ignore","__proto__":{"bad":true}}'),
+    ],snapshot,[]);
+    assert.equal(rows.length,1);
+    assert.equal(skipped.length,4);
+    assert.deepEqual(rows[0].item,{...snapshot,name:'春日',custom_css:'body{}'});
+    assert.equal({}.bad,undefined);
+});
+
+test('超长中文名在写入前截短',()=>{
+    const name = availableName('夏天'.repeat(90),new Set());
+    assert.ok(new TextEncoder().encode(name).length <= 220);
+});
+test('头像移动不改宽高，独立控制两侧，排除系统消息',()=>{
+    assert.doesNotMatch(avatarCSS({bot:{x:2}}),/width:/);
+    const css = avatarCSS({bot:{size:10, x:-20, y:14},user:{size:300}});
+    assert.match(css,/is_user="false".*width:16px/);
+    assert.match(css,/is_user="true".*width:160px/);
+    assert.match(css,/translate:-20px 14px/);
+    assert.match(css,/:not\(\[is_system="true"\]\)/);
+    assert.equal(avatarCSS(null).trim(),'');
+});
+test('连续进两张绑定卡，回到原美化。手动切换优先',()=>{
+    const available = new Set(['默认','春','夏','秋']);
+    const spring = transition('默认','春',null,available);
+    const summer = transition(spring.next,'夏',spring.previous,available);
+    assert.equal(summer.next,'夏');
+    assert.equal(transition('夏','',summer.previous,available).next,'默认');
+    assert.equal(transition('秋','',summer.previous,available).next,'秋');
+    available.delete('默认');
+    assert.equal(transition('夏','',summer.previous,available).next,'夏');
+});
+test('只清理成功删除的关联记录',()=>{
+    const state = { links:[{theme:'A'},{theme:'B'}], profiles:[{theme:'A'},{theme:'B'}],previous:{applied:'B',before:'A'} };
+    removeReferences(state, new Set(['A']));
+    assert.deepEqual(state, { links:[{theme:'B'}],profiles:[{theme:'B'}],previous:null });
+});
