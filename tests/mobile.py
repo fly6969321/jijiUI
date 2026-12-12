@@ -96,6 +96,13 @@ def verify(browser, fallback):
         page.locator(f'button[data-do="{action}"]{suffix}').tap()
 
     panel = page.get_by_role('dialog')
+    def check_margins():
+        width = page.viewport_size['width']
+        if width <= 560:
+            box = panel.bounding_box()
+            assert box['x'] == 8 and box['width'] == width - 16
+
+    check_margins()
     version = page.locator('header .version')
     assert version.inner_text() == 'v' + json.loads((ROOT / 'manifest.json').read_text())['version']
     title = page.locator('header h1').bounding_box()
@@ -131,6 +138,7 @@ def verify(browser, fallback):
     tap('panelMode')
     check_mode(False)
     tap('tab', 1)
+    check_margins()
     page.locator('#query').fill('spring')
     tap('card', 'spring.png')
     search = page.locator('#bindQuery')
@@ -181,6 +189,41 @@ def verify(browser, fallback):
         assert page.locator('.avatar').bounding_box()['height'] == 210
     tap('reset')
     assert photo() == (x, y, width)
+    # The picture fits inside a wider decorated area. Shrinking the outer
+    # area must include its contents but keep the message text in place.
+    wrapper = page.locator('.mesAvatarWrapper')
+    message = page.locator('.mes_text').bounding_box()
+    original_area = wrapper.bounding_box()
+    tap('less', 'size')
+    tap('plus', 'x')
+    picture_only = photo()
+    assert wrapper.bounding_box() == original_area
+    tap('target', 'area')
+    assert size.input_value() == '375'
+    tap('less', 'size')
+    tap('less', 'x')
+    tap('plus', 'y')
+    adjusted = wrapper.bounding_box()
+    assert abs(adjusted['width'] - 374) < 0.01
+    assert abs(adjusted['x'] - original_area['x'] + 0.5) < 0.01
+    assert abs(adjusted['y'] + adjusted['height']/2 - (y+1)) < 0.01
+    assert abs(photo()[2] - picture_only[2]*374/375) < 0.01
+    assert page.locator('.mes_text').bounding_box() == message
+    tap('side', 'user')
+    assert page.locator('#field-x').input_value() == '0'
+    tap('side', 'bot')
+    assert size.input_value() == '374'
+    tap('reset')
+    assert wrapper.bounding_box() == original_area and photo() == picture_only
+    tap('plus', 'x')
+    tap('target', 'picture')
+    assert size.input_value() == '336'
+    tap('reset')
+    assert photo() == (x+1, y, width)
+    tap('target', 'area')
+    tap('reset')
+    tap('target', 'picture')
+    assert photo() == (x, y, width)
     page.set_viewport_size({'width': 760, 'height': 360})
     page.locator('#field-size').evaluate("el => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
     assert size.input_value() == '722'
@@ -193,6 +236,8 @@ def verify(browser, fallback):
         page.set_viewport_size({'width': width, 'height': height})
         tap('tab', 2)
         box = panel.bounding_box()
+        check_margins()
+        assert page.locator('.tune .line').evaluate('el => el.scrollWidth <= el.clientWidth')
         assert page.locator('.headerNote').evaluate('el => el.scrollWidth <= el.clientWidth')
         assert 0 <= box['y'] and abs(box['y'] + box['height'] - height) <= 1
         tap('plus', 'size')
@@ -225,6 +270,7 @@ def verify(browser, fallback):
     for width, height in [(320, 568), (760, 360), (375, 752), (390, 844)]:
         page.set_viewport_size({'width': width, 'height': height})
         box = panel.bounding_box()
+        check_margins()
         assert abs(box['height'] - height * 0.65) <= 1 and abs(box['y'] + box['height'] - height) <= 1
         assert panel.get_attribute('aria-modal') == 'false'
         assert page.evaluate('document.elementFromPoint(100, 110).closest("#chat") !== null')
@@ -238,6 +284,10 @@ def verify(browser, fallback):
                 el.scrollWidth <= el.clientWidth && parseFloat(getComputedStyle(el).borderRadius) > 0
                 && parseFloat(getComputedStyle(el).borderWidth) > 0)""")
         assert page.locator('#type-size').bounding_box()['width'] >= 80
+        assert page.locator('.typography .slider, .preview .switch').evaluate_all(
+            'items => items.length === 4 && items.every(el => el.offsetHeight === 40)')
+        assert page.locator('.row.type').evaluate_all(
+            'items => items.length >= 18 && items.every(el => el.offsetHeight === 46)')
 
     def toggle(index):
         controls.nth(index).tap()
@@ -313,6 +363,7 @@ def verify(browser, fallback):
         assert buttons.all_text_contents() == ['预览', '应用']
         tap('preview', '春日 · Azure')
         page.locator('.liveBar .primary:enabled').wait_for()
+        check_margins()
         assert page.evaluate('window.message === document.querySelector(".mes")')
         assert page.evaluate('window.changes === 0 && document.querySelector("#themes").value === "Test"')
         assert page.evaluate('window.saves') == saves
@@ -356,9 +407,75 @@ def verify(browser, fallback):
     print('PASS mobile panel', 'fixed fallback' if fallback else 'popover')
 
 
+def verify_area(browser):
+    """An offset, decorated wrapper and its inner picture have separate profiles."""
+    page = browser.new_page(viewport={'width': 375, 'height': 752}, is_mobile=True, has_touch=True)
+    page.set_default_timeout(4000)
+    page.route('**/*', serve)
+    page.route('http://localhost/', lambda route: route.fulfill(content_type='text/html', body=HTML
+        .replace('characters:[', 'characterId:0, characters:[')
+        .replace('<div class="avatar">', '<span class="badge">12</span><div class="avatar">')
+        .replace('</style>', """
+            .mesAvatarWrapper {position:relative; width:300px; left:50%; translate:-50% 0;
+                transform:translateY(4px); transform-origin:top left}
+            .badge {position:absolute; right:0}
+            .avatar {width:70px; height:70px; display:grid; place-items:center}
+            .flat .mesAvatarWrapper {display:contents}
+        </style>""", 1)))
+
+    def tap(action, value):
+        page.locator(f'button[data-do="{action}"][data-value="{value}"]').tap()
+
+    def rect(selector):
+        return page.locator(selector).bounding_box()
+
+    page.goto('http://localhost/')
+    page.locator('#jiji-wardrobe-open').tap()
+    tap('tab', 2)
+    initial = rect('.mesAvatarWrapper')
+    badge = rect('.badge')
+    tap('plus', 'x')
+    assert rect('.badge') == badge
+    tap('target', 'area')
+    tap('plus', 'x')
+    tap('less', 'y')
+    assert rect('.badge')['x'] == badge['x'] + 1 and rect('.badge')['y'] == badge['y'] - 1
+    tap('less', 'size')
+    shared = rect('.mesAvatarWrapper')
+    assert abs(shared['width'] - 299) < 0.01 and abs(shared['x'] - initial['x'] - 1.5) < 0.01
+    page.locator('[data-toggle="personal"]').tap()
+    tap('plus', 'x')
+    personal = rect('.mesAvatarWrapper')
+    picture = rect('.avatar img')
+    assert abs(personal['x'] - shared['x'] - 1) < 0.01
+    page.reload()
+    page.locator('#jiji-wardrobe-open').tap()
+    tap('tab', 2)
+    assert rect('.mesAvatarWrapper') == personal and rect('.avatar img') == picture
+    page.locator('[data-toggle="personal"]').tap()
+    assert rect('.mesAvatarWrapper') == shared
+    page.locator('[data-do="reset"]').tap()
+    assert rect('.mesAvatarWrapper') == shared
+    tap('target', 'area')
+    page.locator('[data-do="reset"]').tap()
+    assert rect('.mesAvatarWrapper') == initial
+    # With no outer box, scale the frame and keep fine tuning on its image.
+    page.locator('#chat').evaluate("el => el.className = 'flat'")
+    tap('target', 'picture')
+    tap('less', 'size')
+    tap('target', 'area')
+    assert page.locator('#field-size').input_value() == '70'
+    tap('less', 'size')
+    assert abs(rect('.avatar')['width'] - 69) < 0.01
+    assert abs(rect('.avatar img')['width'] - 49*69/70) < 0.01
+    page.close()
+    print('PASS avatar area persistence, independent resets and frame fallback')
+
+
 if __name__ == '__main__':
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'))
+        verify_area(browser)
         for fallback in (False, True):
             verify(browser, fallback)
         browser.close()

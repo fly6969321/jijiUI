@@ -117,43 +117,48 @@ export function clamp([min, max], n) {
     return Math.max(min, Math.min(max, Math.round(Number(n) || 0)));
 }
 
-export const avatarSelector = side =>
-    `#chat .mes[is_user="${side === 'user'}"]:not([is_system="true"]) .mesAvatarWrapper .avatar`;
+export const avatarAreaSelector = side =>
+    `#chat .mes[is_user="${side === 'user'}"]:not([is_system="true"]) .mesAvatarWrapper`;
+export const avatarSelector = side => avatarAreaSelector(side) + ' .avatar';
+
+// The picture and the surrounding area each have their own unmodified
+// dimensions and pivot. Compose their transforms through the DOM hierarchy.
+function transformCSS(selector, item, base) {
+    if (!item) return '';
+    const limits = avatarLimits(base?.width ?? 0);
+    const x = clamp(limits.x, item.x), y = clamp(limits.y, item.y);
+    // Retain fractional layout pixels so the first step is exactly 1px.
+    const delta = item.size != null && base?.width ? clamp(limits.size, item.size) - Math.round(base.width) : 0;
+    if (!x && !y && !delta) return '';
+
+    const rules = [];
+    let move = '';
+    if (x || y) {
+        // Leave the theme's own translate (often -50% for centering) intact.
+        if (base?.translated) move = `translate(${x}px,${y}px) `;
+        else rules.push(`translate:${x}px ${y}px!important`);
+    }
+    if (delta || move) {
+        const ratio = delta ? (base.width + delta) / base.width : 1;
+        const dx = base.dx * (1 - ratio), dy = base.dy * (1 - ratio);
+        const center = dx || dy ? `translate(${dx}px,${dy}px) ` : '';
+        const scale = delta ? `scale(${ratio})` : '';
+        rules.push(`transform:${move}${base.matrix} ${center}${scale}!important`);
+    }
+    return `${selector}{${rules.join(';')};transition:none!important}`;
+}
 
 export function avatarCSS(profile, bases = {}) {
-    return SIDES.map(side => {
+    return SIDES.flatMap(side => {
         const item = profile?.[side];
-        if (!item) return '';
-        const face = avatarSelector(side).replace('#chat', '#chat#chat');
+        if (!item) return [];
+        const wrapper = avatarAreaSelector(side).replace('#chat', '#chat#chat');
+        const face = wrapper + ' .avatar';
         const base = bases[side];
-        const limits = avatarLimits(base?.width ?? 0);
-        const x = clamp(limits.x, item.x), y = clamp(limits.y, item.y);
-        const rules = [];
-        // A theme may already use translate to center the avatar. Keep it intact.
-        let move = '';
-        if (x || y) {
-            if (base?.translated) move = `translate(${x}px,${y}px) `;
-            else rules.push(`${face}{translate:${x}px ${y}px!important;transition:none!important}`);
-        }
-        // Compose the scale AFTER the original transform. This leaves the theme's
-        // translation, layout width, frame, message column and text wrapping alone.
-        // Retain fractional layout pixels so the first step is exactly 1px
-        // and returning to the displayed starting width removes the transform.
-        const delta = item.size != null && base?.width ? clamp(limits.size, item.size) - Math.round(base.width) : 0;
-        const ratio = delta ? (base.width + delta) / base.width : 1;
-        const scale = Math.abs(ratio - 1) > 0.00001;
-        if (move && (!scale || base.image)) {
-            rules.push(`${face}{transform:${move}${base.faceMatrix}!important;transition:none!important}`);
-        }
-        if (scale) {
-            const target = base.image ? face + ' img' : face;
-            const shift = base.image ? '' : move;
-            // Compensate for non-central transform-origin without changing the theme's pivot.
-            const dx = base.dx * (1 - ratio), dy = base.dy * (1 - ratio);
-            const center = dx || dy ? `translate(${dx}px,${dy}px) ` : '';
-            rules.push(`${target}{transform:${shift}${base.matrix} ${center}scale(${ratio})!important;transition:none!important}`);
-        }
-        return rules.join('\n');
+        return [
+            transformCSS(base?.area?.onFace ? face : wrapper, item.area, base?.area),
+            transformCSS(base?.image ? face + ' img' : face, item, base),
+        ];
     }).filter(Boolean).join('\n');
 }
 

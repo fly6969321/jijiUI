@@ -102,8 +102,11 @@ footer.importBar { margin:0 var(--pad); padding:0 0 2px; min-height:47px; }
 .segments { background:var(--soft); border-radius:13px; padding:4px; gap:4px; }
 .segments button { flex:1; color:var(--muted); padding:0 6px; min-height:36px; border-radius:10px; }
 .segments .on { background:var(--card); color:var(--green); box-shadow:0 1px 4px #192d2114; }
-.tune { padding-top:13px; }
-.tune .line { margin-bottom:5px; gap:10px; }
+.tune { padding-top:8px; }
+.tune .line { margin-bottom:6px; gap:6px; }
+.tune .segments button { min-height:32px; }
+.tune .target { margin-bottom:5px; }
+.tune .slider { min-height:44px; }
 .tune .plain { font-size:13px; }
 .slider { gap:9px; min-height:51px; }
 .slider label { display:flex; align-items:center; justify-content:space-between; width:73px; font-size:14px; flex-shrink:0; }
@@ -123,12 +126,12 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--green); }
 .preview .line { justify-content:space-between; padding-left:3px; }
 .preview button,.preview .switch { font-size:13px; }
 .fontStatus { display:block; padding:0 3px 4px; }
-.preview .switch,.typography .slider { background:var(--card); border:1px solid var(--rule); border-radius:11px; }
-.preview .switch { min-height:40px; padding:3px 10px; }
+.preview .switch,.typography .slider { min-height:40px; background:var(--card); border:1px solid var(--rule); border-radius:11px; }
+.preview .switch { padding:3px 10px; }
 .preview .switch + .switch,.typography .slider + .slider { margin-top:5px; }
-.sample { font-weight:400; font-size:20px; margin-top:3px; }
-.row.type { padding-block:7px; min-height:62px; line-height:1.25; }
-.type b { color:var(--muted); font-size:12px; }
+.sample { font-weight:400; font-size:17px; margin-top:1px; }
+.row.type { padding-block:3px; min-height:46px; line-height:1.2; margin-bottom:6px; border-radius:12px; }
+.type b { color:var(--muted); font-size:11px; }
 .section { font-size:13px; font-weight:600; color:var(--green); padding:9px 0; }
 .caption { display:block; margin:12px auto; }
 .pageTitle { font-size:18px; font-weight:650; overflow-wrap:anywhere; padding:14px var(--pad) 8px; }
@@ -140,7 +143,7 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--green); }
 .empty { color:var(--muted); font-size:14px; text-align:center; padding:36px 18px; }
 @media(max-width:560px) {
   .layer { align-items:flex-end; }
-  .panel { width:100%; border-radius:24px 24px 0 0; height:min(750px,88vh); height:min(750px,88dvh); padding-bottom:env(safe-area-inset-bottom,0px); }
+  .panel { width:calc(100% - 16px); border-radius:24px 24px 0 0; height:min(750px,88vh); height:min(750px,88dvh); padding-bottom:env(safe-area-inset-bottom,0px); }
 }
 @media(max-width:360px) {
   .panel { --pad:8px; }
@@ -187,21 +190,23 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--green); }
 .catalog button.on { color:var(--green); font-weight:700; border-color:currentColor; }
 .onlineNote { display:block; margin:0 0 12px; }
 .type.noSample b { font-size:15px; color:var(--ink); }
-.pending { font-size:13px; color:var(--muted); line-height:25px; margin-top:3px; }
+.pending { font-size:13px; color:var(--muted); line-height:20px; margin-top:1px; }
 .retry { display:flex; min-height:37px; margin:-5px auto 8px; font-size:13px; }
 .typography { margin-bottom:6px; padding-top:2px; }
 .typography .line { padding:0 3px; }
 .typography b { font-weight:600; font-size:14px; }
 .typography .plain { font-size:13px; min-height:32px; padding-inline:0; }
-.typography .slider { min-height:44px; padding:1px 7px 1px 10px; }
-.typography .slider label { width:66px; }
-.typography .step { width:34px; min-height:34px; }
+.typography .slider { padding:1px 7px 1px 10px; }
+.typography .slider label { width:62px; font-size:13px; }
+.typography .slider output { font-size:13px; }
+.typography .slider input { height:36px; }
+.typography .step { width:30px; min-height:30px; }
 .typography > small { display:block; margin:4px 3px 0; font-size:11px; }
 .catalog { scroll-margin-top:4px; }
 
 /* Float above the real chat, leaving the rest of the viewport scrollable. */
-.layer.live { padding:0 6px max(10px,env(safe-area-inset-bottom,0px)); }
-.layer.live.dockTop { padding:max(10px,env(safe-area-inset-top,0px)) 6px 0; }
+.layer.live { padding:0 8px max(10px,env(safe-area-inset-bottom,0px)); }
+.layer.live.dockTop { padding:max(10px,env(safe-area-inset-top,0px)) 8px 0; }
 .layer.live .panel { width:min(100%,400px); padding:4px 6px; border-radius:18px; border:1px solid var(--rule); box-shadow:0 4px 22px #0f292536; }
 .liveBar { display:flex; align-items:center; gap:5px; }
 .liveBar button { flex:none; min-height:40px; padding-inline:12px; }

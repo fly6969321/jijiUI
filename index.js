@@ -1,8 +1,8 @@
-import { Wardrobe, context, active, names, card } from './host.js';
+import { Wardrobe, context, active, names, card, avatarArea } from './host.js';
 import { avatarSelector, avatarLimits, clamp, keyOf } from './core.js';
 import { builtins, online, fontURL, requestOnline, typeFields } from './fonts.js';
 
-const version = '1.2.6';
+const version = '1.2.7';
 const paths = {
     moon:'M20.9 13.4A9 9 0 0 1 10.6 3.1a9 9 0 1 0 10.3 10.3Z',
     sun:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5',
@@ -32,6 +32,7 @@ class Panel {
         this.fonts = app.fonts;
         this.tab = 0;
         this.side = 'bot';
+        this.adjustArea = false;
         this.global = false;
         this.query = '';
         this.selected = new Set();
@@ -101,11 +102,11 @@ class Panel {
         app.onAvatarLayout = (side = this.side) => {
             if (!this.isOpen || this.tab !== 2 || this.page || side !== this.side) return;
             const range = this.$('#field-size');
-            const width = this.app.avatarWidth(this.side);
+            const width = this.app.avatarWidth(this.side, this.adjustArea);
             const { size } = avatarLimits(width);
             range.min = size[0];
             range.max = size[1];
-            range.value = clamp(size, this.app.effective()?.[this.side]?.size ?? width);
+            range.value = clamp(size, this.avatarSettings()?.size ?? width);
             range.parentElement.querySelector('output').textContent = range.value;
         };
         app.onUpdate = () => { if (this.isOpen && !this.busy && !this.page) this.draw(); };
@@ -363,7 +364,7 @@ class Panel {
         let nearest;
         for (const box of document.querySelectorAll(avatarSelector(this.side))) {
             const photo = box.querySelector('img');
-            const face = photo?.offsetWidth ? photo : box;
+            const face = this.adjustArea ? avatarArea(box) : (photo?.offsetWidth ? photo : box);
             const rect = face.getBoundingClientRect();
             if (!rect.height || !rect.width || getComputedStyle(face).visibility === 'hidden') continue;
             const offset = rect.top + rect.height / 2 - center;
@@ -378,11 +379,15 @@ class Panel {
             this.draw();
         }
     }
+    avatarSettings() {
+        const settings = this.app.effective()?.[this.side];
+        return this.adjustArea ? settings?.area : settings;
+    }
     avatar() {
         const mine = this.side === 'user', current = card();
         const personal = !!current && !!this.app.profile(current.avatar);
-        const p = this.app.effective()?.[this.side] || {};
-        const width = this.app.avatarWidth(this.side);
+        const p = this.avatarSettings() || {};
+        const width = this.app.avatarWidth(this.side, this.adjustArea);
         const labels = { size:'大小', x:'左右', y:'上下' };
         const sliders = Object.entries(avatarLimits(width)).map(([field,limits]) => {
             const [min,max] = limits;
@@ -396,7 +401,11 @@ class Panel {
         const hidden = context().powerUserSettings.hideChatAvatars_enabled || context().powerUserSettings.chat_display === 2;
         return `<div class="scroll tune"><div class="line">
             <div class="segments grow">${btn('side','角色',mine ? '' : 'on',data('bot'))}${btn('side','自己',mine ? 'on' : '',data('user'))}</div>
-            ${btn('locate','定位头像','plain')}${btn('reset',icon('reset',16)+'还原','plain')}</div>
+            ${btn('locate','定位头像','plain')}${btn('reset',icon('reset',16)+(this.adjustArea ? '还原区域' : '还原图片'),'plain')}</div>
+            <div class="segments target" role="group" aria-label="调整对象">
+                ${btn('target','头像图片',this.adjustArea?'':'on',data('picture')+' aria-pressed="'+!this.adjustArea+'"')}
+                ${btn('target','头像区域',this.adjustArea?'on':'',data('area')+' aria-pressed="'+this.adjustArea+'"')}
+            </div>
             ${hidden ? '<small class="warning">当前模式可能隐藏头像，请在酒馆设置中打开头像显示。</small>' : ''}
             ${sliders}
             ${current ? toggle('personal',`仅对「${esc(current.name)}」单独调整`,personal) : ''}
@@ -407,7 +416,7 @@ class Panel {
         const range = this.$('#field-'+field);
         range.value = value; // The range input enforces this avatar's min, max and step.
         range.parentElement.querySelector('output').textContent = range.value;
-        this.app.edit(this.side, { [field]: Number(range.value) });
+        this.app.edit(this.side, { [field]: Number(range.value) }, this.adjustArea);
     }
     clearPreviews() {
         this.observer?.disconnect();
@@ -698,9 +707,10 @@ class Panel {
             case 'dock': this.dockTop = !this.dockTop; this.draw(); break;
             case 'locate': this.locateAvatar(); break;
             case 'side': this.side = v; this.draw(); break;
+            case 'target': this.adjustArea = v === 'area'; this.draw(); break;
             case 'less': case 'plus':
                 this.adjust(v,Number(this.$('#field-'+v).value)+(action === 'less' ? -1 : 1)); break;
-            case 'reset': this.app.edit(this.side,null); this.draw(); break;
+            case 'reset': this.app.edit(this.side, null, this.adjustArea); this.draw(); break;
             case 'scope': this.global = v === '1'; this.draw(); break;
             case 'catalog':
                 this.online = v === '1'; this.draw();
