@@ -74,6 +74,22 @@ def serve(route):
     route.abort()
 
 
+def check_switch_palette(page):
+    # Use the actual tab as the reference, including when switching day/night.
+    assert page.locator('.panel').evaluate("""panel => {
+        const tab = getComputedStyle(panel.querySelector('nav .on'));
+        const switches = [...panel.querySelectorAll('input[role="switch"]')];
+        return switches.length > 0 && switches.every(input => {
+            const label = getComputedStyle(input.nextElementSibling, '::after');
+            const track = getComputedStyle(input).backgroundColor;
+            const thumb = getComputedStyle(input, '::after').backgroundColor;
+            return input.checked
+                ? track === tab.backgroundColor && label.color === track && thumb === tab.color
+                : track !== tab.backgroundColor && label.color !== tab.backgroundColor;
+        });
+    }""")
+
+
 def check_sliders(page):
     assert page.locator('.slider input').evaluate_all("""items => items.length && items.every(el => {
         const style = getComputedStyle(el);
@@ -165,6 +181,7 @@ def verify(browser, fallback):
     tap('panelMode')
     check_mode(False)
     tap('tab', 1)
+    check_switch_palette(page)
     check_margins()
     page.locator('#query').fill('spring')
     tap('card', 'spring.png')
@@ -365,6 +382,10 @@ def verify(browser, fallback):
     assert not controls.first.is_checked() and not controls.last.is_checked()
     toggle(0)
     assert controls.first.is_checked() and not controls.last.is_checked()
+    check_switch_palette(page)
+    tap('panelMode')
+    check_switch_palette(page)
+    tap('panelMode')
     assert 'font-family' not in page.locator('#jiji-font-styles').text_content()
     toggle(0)
     assert '霞鹜文楷' in page.locator('.fontStatus').inner_text()
@@ -630,6 +651,7 @@ def verify_ornaments(browser):
     badge = page.locator('.mesIDDisplay').bounding_box()
     header = page.locator('.mesAvatarWrapper').bounding_box()
     assert page.locator('[data-toggle="followDecor"]').is_checked()
+    check_switch_palette(page)
     assert page.locator('[data-field]').evaluate_all('items=>items.map(e=>e.valueAsNumber)') == [140,140,40,26]
     for name,value in [('width',210),('height',210),('x',55),('y',36)]:
         slide(name,value)

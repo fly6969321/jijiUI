@@ -18,10 +18,10 @@
   pointer-events:auto; outline:none;
   --pad:11px; --inset:5px;
   --paper:#fffaf2; --card:#fffefb; --ink:#453933; --muted:#75665e; --rule:#e9dfd3;
-  --rust:#ac3e40; --pink:#ffe8e5; --success:#157554; --track:#dcd5cd;
-  --mint:#117568; --rose:#ad3f62; --honey:#a15314; --iris:#6b4eb0;
-  --mint-paper:#e1f6ee; --rose-paper:#ffebf0; --honey-paper:#ffefdb; --iris-paper:#f1ebff;
-  --accent:var(--mint); --button-ink:#fff; --switch:#188260;
+  --rust:#ac3e40; --pink:#ffe8e5; --track:#dcd5cd;
+  --mint:#117568; --rose:#ad3f62; --honey:#a15314; --sky:#356e99;
+  --mint-paper:#e1f6ee; --rose-paper:#ffebf0; --honey-paper:#ffefdb; --sky-paper:#e7f3ff;
+  --accent:var(--mint); --button-ink:#fff;
   --top:#fff1cc; --plaid:#ecaa4617; --dot:#ac825a1c; --shade:#83592f0c;
   --soft:var(--mint-paper);
   --edge:color-mix(in srgb,var(--accent) 27%,var(--rule));
@@ -37,16 +37,16 @@
 .panel.dark {
   color-scheme:dark;
   --paper:#242330; --card:#302f3f; --ink:#f8efe5; --muted:#c2baca; --rule:#474456;
-  --rust:#ffb3ad; --pink:#55323f; --success:#86e3bf; --track:#575466;
-  --mint:#88ddca; --rose:#ffabc3; --honey:#ffc183; --iris:#c8b5ff;
-  --button-ink:#252232; --switch:#258b6b;
-  --mint-paper:#2d4344; --rose-paper:#4a3748; --honey-paper:#483c39; --iris-paper:#413b56;
+  --rust:#ffb3ad; --pink:#55323f; --track:#575466;
+  --mint:#88ddca; --rose:#ffabc3; --honey:#ffc183; --sky:#a3d7ff;
+  --button-ink:#252232;
+  --mint-paper:#2d4344; --rose-paper:#4a3748; --honey-paper:#483c39; --sky-paper:#304357;
   --top:#403340; --plaid:#ffc57d0c; --dot:#f2e2ff13; --shade:#120e202b;
 }
 /* The selected tab supplies the accent even on its search and review screens. */
 .panel:has(nav .on[data-value="1"]) { --accent:var(--rose); --soft:var(--rose-paper); }
 .panel:has(nav .on[data-value="2"]) { --accent:var(--honey); --soft:var(--honey-paper); }
-.panel:has(nav .on[data-value="3"]) { --accent:var(--iris); --soft:var(--iris-paper); }
+.panel:has(nav .on[data-value="3"]) { --accent:var(--sky); --soft:var(--sky-paper); }
 .panel { display:flex; flex-direction:column; height:min(706px,92vh); height:min(706px,92dvh); padding-top:var(--inset); }
 .compact .panel { height:auto; max-height:68vh; max-height:68dvh; padding-bottom:env(safe-area-inset-bottom,0px); border-radius:24px 24px 0 0; }
 header,nav,.line,.tools,footer,.tip,.switch,.segments,.slider { display:flex; align-items:center; gap:10px; flex-shrink:0; }
@@ -92,7 +92,7 @@ nav button {
 }
 nav button[data-value="1"] { --tone:var(--rose); --tint:var(--rose-paper); flex-grow:1.14; }
 nav button[data-value="2"] { --tone:var(--honey); --tint:var(--honey-paper); flex-grow:.86; }
-nav button[data-value="3"] { --tone:var(--iris); --tint:var(--iris-paper); }
+nav button[data-value="3"] { --tone:var(--sky); --tint:var(--sky-paper); }
 nav svg { stroke-width:2; pointer-events:none; }
 nav .on {
   color:var(--button-ink); font-weight:700; background:var(--tone); border-color:var(--tone);
@@ -172,9 +172,9 @@ footer.importBar { margin:0 var(--pad); padding:0 0 2px; min-height:47px; }
 .switchState { order:-1; color:var(--muted); font-size:12px; font-weight:600; }
 .switchState::after { content:'关'; }
 .dark .switch input:not(:checked) { background:#686577; }
-.switch input:checked { background:var(--switch); }
-.switch input:checked::after { transform:translateX(14px); }
-.switch input:checked + .switchState::after { content:'开'; color:var(--success); }
+.switch input:checked { background:var(--accent); }
+.switch input:checked::after { background:var(--button-ink); transform:translateX(14px); }
+.switch input:checked + .switchState::after { content:'开'; color:var(--accent); }
 .segments { box-shadow:inset 0 0 0 1px var(--edge); background:var(--soft); border-radius:13px; padding:4px; gap:4px; }
 .segments button { flex:1; color:var(--muted); padding:0 6px; min-height:36px; border-radius:10px; }
 .segments .on { background:var(--card); color:var(--accent); box-shadow:inset 0 0 0 1px var(--edge),0 1px 3px var(--shade); font-weight:700; }
