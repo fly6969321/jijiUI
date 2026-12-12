@@ -392,11 +392,7 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--accent); }
 .liveName b { font-size:13px; font-weight:600; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 
 /* The color editor shares the font sheet's compact, non-modal viewport. */
-.typography .line { gap:5px; }
-.typography .inkOpen {
-  min-height:32px; padding:0 8px; gap:4px; font-size:13px; border-radius:10px;
-  color:var(--lilac-label); background:var(--lilac-selected);
-}
+.typography .line { gap:11px; }
 .inkBar {
   display:grid; grid-template-columns:1fr auto 1fr; align-items:center;
   padding:0 var(--pad); color:var(--accent); font-size:15px; flex:none;
@@ -428,7 +424,7 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--accent); }
   border:1px solid #71607855; background-color:currentColor; box-shadow:0 0 0 1.5px #fff9;
 }
 .inkNav {
-  display:grid; grid-template-columns:.9fr 1.15fr 1fr; gap:3px;
+  display:grid; grid-template-columns:.95fr 1.15fr 1fr .85fr; gap:2px;
   border-bottom:1px solid var(--rule); margin-bottom:7px;
 }
 .inkNav button {
@@ -523,9 +519,13 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--accent); }
 .inkFrames button span { line-height:1.55; }
 .inkFrames [aria-pressed=true] { background:var(--soft); box-shadow:inset 0 0 0 1px var(--control-fill); color:var(--accent); }
 .inkFrames [aria-pressed=true]::after { top:7px; right:7px; }
+.inkLetters button { min-height:54px; font-size:17px; }
+.inkLetters button span { line-height:1.72; }
 .inkPaper [data-example] { overflow-wrap:anywhere; }
 @media(max-width:350px) {
-  .typography .inkOpen,.typography .plain,.inkChoice,.inkGrid button { padding-inline:5px; font-size:12px; }
+  .typography .line { gap:7px; }
+  .typography .plain { font-size:12px; gap:3px; }
+  .inkChoice,.inkGrid button { padding-inline:5px; font-size:12px; }
   .inkPaper { font-size:13px; }
   .inkPalette { padding-inline:5px; }
   .inkLine { gap:2px; }
@@ -533,5 +533,6 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--accent); }
   .inkNav small { font-size:10px; }
   .inkSwatches button::before { width:20px; height:20px; }
   .inkFrames button { font-size:13px; }
+  .inkLetters button { font-size:15px; }
   .inkBar button { font-size:12px; }
 }

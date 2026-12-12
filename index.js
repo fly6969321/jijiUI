@@ -5,7 +5,7 @@ import { builtins, online, fontURL, requestOnline, typeFields } from './fonts.js
 import { inkEditor, paintEditor } from './ink-editor.js';
 import { bindPalette } from './palette.js';
 
-const version = '1.4.1';
+const version = '1.4.2';
 const paths = {
     paper:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 2v20M9 3v18M6 5v14M4 7v10',
     palette:'M12 3a9.5 9.5 0 0 0 0 19c2.8 0 3.6-1.6 2.6-3.6-.9-1.8.2-3.4 2-3.4h1.6C25 15 22 3 12 3Zm-5.5 9v.2m3-4.3v.2m5.2-.5v.2m3 3.1v.2',
@@ -628,7 +628,7 @@ class Panel {
             <div class="preview">${fontControls}
                 ${toggle('whole','选中字体跟随全局',f.prefs.whole)}</div>
             <div class="typography"><div class="line"><b class="grow">正文排版</b>
-            ${btn('inkOpen',icon('palette',15)+'配色与装饰','inkOpen')}
+            ${btn('inkOpen',icon('palette',15)+'配色与装饰','plain inkOpen')}
             ${btn('resetType',icon('reset',15)+'还原排版','plain')}</div>${this.typeControls(format)}
             <small>字号单位为像素，部分字体只有常规和粗体两档。</small></div>
             ${switcher}`}

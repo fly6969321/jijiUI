@@ -875,7 +875,45 @@ def verify_ink(browser):
     tap('tab', 3)
     tap('heavier', 'size')
     size = style('.mes_text p', 'fontSize')
+    assert page.locator('.typography .line').evaluate('''el => {
+        const a = getComputedStyle(el.querySelector('.inkOpen'));
+        const b = getComputedStyle(el.querySelector('[data-do="resetType"]'));
+        return a.backgroundColor === 'rgba(0, 0, 0, 0)' && a.backgroundColor === b.backgroundColor
+            && a.color === b.color && a.fontSize === b.fontSize && a.fontWeight === b.fontWeight;
+    }''')
     tap('inkOpen')
+    assert page.locator('[data-do="inkColor"][data-value="inherit"]').inner_text() == '沿用默认'
+    page.evaluate("""() => {
+        document.querySelector('#send_form').insertAdjacentHTML('beforeend','<q id="outside">界面</q>');
+    }""")
+    outside = style('#outside')
+    page.locator('.mes_text').evaluate("""el => el.insertAdjacentHTML('beforeend',
+        '<p class="long"><q>这是一段会在手机上自动换行的对白。这一段话也要好好地显示在聊天里。</q></p>')""")
+    tap('inkPage', 'letters')
+    assert page.locator('.inkLetters button').count() == 16
+    assert page.locator('[data-do="inkMark"][data-value="inherit"]').inner_text() == '沿用默认'
+    for mark in page.locator('.inkLetters button').evaluate_all('els => els.map(el=>el.dataset.value)'):
+        tap('inkMark', mark)
+        assert style('.mes_text q') == style('[data-example="quote"]')
+        assert style('#outside') == outside and style('#outside', 'backgroundImage') == 'none'
+        assert style('a em') == 'rgb(34, 17, 68)' and style('pre i') == 'rgb(34, 17, 68)'
+        assert page.locator('p.long').evaluate('el=>el.scrollWidth <= el.clientWidth + 1'), mark
+        if mark.startswith('wax'):
+            assert style('.mes_text q', 'backgroundRepeat') == 'repeat-x'
+            assert style('blockquote p', 'backgroundImage').startswith('url("data:image/svg+xml')
+    tap('inkMark', 'sugar')
+    tap('inkTarget', 'italic')
+    tap('inkMark', 'waxRose')
+    assert style('p em', 'backgroundRepeat') == 'repeat-x'
+    tap('inkTarget', 'quote')
+    tap('inkPage', 'colors')
+    tap('inkColor', '#237969')
+    tap('inkColor', 'inherit')
+    assert style('.mes_text q') == 'rgb(255, 248, 237)'
+    assert style('p em', 'backgroundRepeat') == 'repeat-x'
+    tap('inkReset')
+    assert style('p em', 'backgroundImage') == 'none' and style('.mes_text q') == 'rgb(136, 85, 51)'
+    page.locator('p.long').evaluate('el => el.remove()')
     assert page.locator('.inkSwatches button').count() == 18
     assert page.locator('#inkPad').is_visible()
     tap('inkColor', '#b34063')
@@ -986,6 +1024,8 @@ def verify_ink(browser):
         page.set_viewport_size({'width':w, 'height':h})
         assert page.locator('.inkEditor *').evaluate_all('''els => els.every(el =>
             !el.clientWidth || el.scrollWidth <= el.clientWidth + 1)''')
+        tap('inkPage', 'letters')
+        assert page.locator('.inkNav button,.inkLetters button').evaluate_all('els=>els.every(e=>e.scrollWidth<=e.clientWidth+1)')
         tap('inkPage', 'frames')
         tap('inkMark', 'stars')
         assert page.locator('.inkFrames button').evaluate_all('els=>els.every(e=>e.scrollWidth<=e.clientWidth+1)')

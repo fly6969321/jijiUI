@@ -250,3 +250,38 @@ test('全包框与常用装饰互不覆盖，草稿不写入存储，八位色�
     assert.match(f.style.textContent, /color:#b3406380!important/);
     assert.doesNotMatch(f.style.textContent, /opacity:/);
 });
+
+test('花字与蜡笔仅装饰对话和斜体，用户指定的色号与透明度优先', async () => {
+    const { appearance, appearanceCSS, effectiveInk, markStyle, marks, frames } = await import('../text-styles.js');
+    const { lettering } = await import('../lettering.js');
+    assert.equal(lettering.size, 16);
+    assert.equal([...lettering.keys()].filter(k => k.startsWith('wax')).length, 4);
+    assert.equal(new Set([...lettering.keys(), ...marks.keys(), ...frames.keys()]).size, 48);
+    for (const [id,[, ,fill]] of lettering) {
+        const settings = {quoteMark:id, italicMark:id};
+        assert.deepEqual(appearance([{theme:'夜',...settings}], '夜'), settings);
+        const css = appearanceCSS('#chat .mes_text', settings);
+        assert.ok(css.includes(markStyle(id)) && css.includes('color:' + fill + '!important'));
+        assert.doesNotMatch(css, /url\(['"]?https?:|::before|::after/);
+        assert.equal(effectiveInk(id, '#123456aa'), '#123456aa');
+        if (id.startsWith('wax')) assert.match(css,/repeat-x/);
+    }
+    assert.match(markStyle('sugar', '#00000080'), /#ee88a680/);
+    assert.equal(effectiveInk('wave', 'none'), '');
+    assert.equal(effectiveInk('sugar', 'red!important'), lettering.get('sugar')[2]);
+});
+
+test('沿用默认只清除单项覆盖，还原本套清除五项并保留排版', async () => {
+    const f = Object.create(FontLibrary.prototype);
+    f.prefs = {choices:[], typography:[{theme:'秋', weight:500}]};
+    f.request = async () => {};
+    const base = {quoteColor:'#234566aa', italicMark:'stitch'};
+    const local = {bodyColor:'#abcdef',quoteColor:'#ff6753',quoteMark:'sugar',italicMark:'waxBerry',italicColor:'#141345'};
+    await f.setAppearance(null, base);
+    await f.setAppearance('秋', local);
+    await f.setAppearance('秋',{quoteColor:undefined});
+    assert.deepEqual(f.appearance('秋'),{ ...local, quoteColor:base.quoteColor });
+    await f.setAppearance('秋',null);
+    assert.deepEqual(f.appearance('秋'),base);
+    assert.deepEqual(f.typography('秋'),{weight:500});
+});

@@ -1,5 +1,5 @@
 // Only allow predefined decorations and RGB or RGBA hex colors into the chat stylesheet.
-// All marks use the text color, so they work with light and dark themes.
+import { lettering, stickerBoxes } from './lettering.js';
 const tint = amount => `color-mix(in srgb,currentColor ${amount}%,transparent)`;
 const line = (style, thickness = '.09em') =>
     `text-decoration:underline ${style} ${tint(80)} ${thickness};text-underline-offset:.15em;text-decoration-skip-ink:none`;
@@ -74,7 +74,11 @@ export const frames = new Map([
 ]);
 
 export const colorPattern = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i;
-const styles = new Map([...marks, ...frames]);
+const styles = new Map([...marks, ...frames, ...lettering]);
+
+export function effectiveInk(id, value) {
+    return typeof value === 'string' && colorPattern.test(value) ? value : lettering.get(id)?.[2] || '';
+}
 
 // Missing fields inherit individually. "none" opts out of a global setting.
 export function appearance(records = [], theme) {
@@ -89,11 +93,17 @@ export function appearance(records = [], theme) {
     return result;
 }
 
-export function markStyle(id) {
+export function markStyle(id, ink) {
     if (!styles.has(id)) return '';
     // Paint every line of a wrapped inline phrase. Leave the original DOM untouched.
     const base = '-webkit-box-decoration-break:clone;box-decoration-break:clone;background:none;border:0;box-shadow:none;text-decoration:none;text-shadow:none';
-    return (base + ';' + styles.get(id)[1]).split(';').map(rule => rule + '!important;').join('');
+    let css = styles.get(id)[1];
+    if (lettering.has(id) && typeof ink === 'string' && ink.length === 9 && colorPattern.test(ink)) {
+        // Fade the outline with the glyphs. Do not dim nested text or the backing paper.
+        css = css.replace(/(?:-webkit-text-stroke|text-shadow):[^;]*/g, rule =>
+            rule.replace(/#[a-f0-9]{6}\b/ig, hex => hex + ink.slice(7)));
+    }
+    return (base + ';' + css).split(';').map(rule => rule + '!important;').join('');
 }
 
 export function appearanceCSS(root, settings) {
@@ -105,20 +115,30 @@ export function appearanceCSS(root, settings) {
     const body = color(settings.bodyColor);
     let css = body ? `${root},${root} ${normal}:where(:not(q *,blockquote *,em *,i *))${except}{${body}}` : '';
     for (const [key, selector] of [['quote',quote],['italic',italic]]) {
-        const ink = color(settings[key+'Color']);
         const id = settings[key+'Mark'];
-        const mark = markStyle(id);
+        const hex = effectiveInk(id, settings[key+'Color']);
+        const ink = color(hex);
+        const mark = markStyle(id, hex);
         const target = `${root} ${selector}${except}`;
         if (!ink && !mark) continue;
         if (ink) css += `${target}{${ink}}`;
-        if (frames.has(id)) {
-            // One box for a wrapping phrase or an entire block, even when a
-            // blockquote contains q or an author uses nested emphasis.
-            const outer = `${target}:where(:not(${selector} *))`;
+        // A blockquote can contain its own q, and authors can nest emphasis.
+        const outer = `${target}:where(:not(${selector} *))`;
+        if (frames.has(id) || stickerBoxes.has(id)) {
             css += `${outer}{${mark}display:inline-block!important;vertical-align:middle;box-sizing:border-box!important;max-width:100%!important;overflow-wrap:anywhere!important;white-space:normal!important;margin-block:.12em!important}`;
             if (key === 'quote') css += `${outer}:is(blockquote){display:block!important;padding-block:.22em!important}
                 ${outer}:is(blockquote)>p:first-child{margin-top:0!important}
                 ${outer}:is(blockquote)>p:last-child{margin-bottom:0!important}`;
+        } else if (lettering.has(id)) {
+            if (key === 'quote' && id.startsWith('wax')) {
+                // Paint up to the last word of a single paragraph. A longer
+                // block keeps its paragraph layout and repeats at line height.
+                const block = `${outer}:is(blockquote)`;
+                css += `${outer},${block}>p:only-child{${mark}overflow-wrap:anywhere!important}
+                    ${block}>p:only-child{display:inline!important}
+                    ${block}:has(>p:only-child){background:none!important}
+                    ${block}:not(:has(>p:only-child)){background-position:0 0!important;background-repeat:repeat!important;background-size:6em 1lh!important}`;
+            } else css += `${outer}{${mark}overflow-wrap:anywhere!important}`;
         } else if (mark) css += `${target}{${mark}}`;
         // A blockquote often contains its own paragraphs with explicit theme colors.
         // Inherit the nearest styled text so italics inside a quote stay independent.
