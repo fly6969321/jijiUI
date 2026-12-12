@@ -3,9 +3,9 @@ import { regionControls, decorationRegion } from './avatar-region.js';
 import { avatarSelector, avatarLimits, clamp, keyOf } from './core.js';
 import { builtins, online, fontURL, requestOnline, typeFields } from './fonts.js';
 import { inkEditor, paintEditor } from './ink-editor.js';
-import { colorPattern } from './text-styles.js';
+import { bindPalette } from './palette.js';
 
-const version = '1.4.0';
+const version = '1.4.1';
 const paths = {
     paper:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 2v20M9 3v18M6 5v14M4 7v10',
     palette:'M12 3a9.5 9.5 0 0 0 0 19c2.8 0 3.6-1.6 2.6-3.6-.9-1.8.2-3.4 2-3.4h1.6C25 15 22 3 12 3Zm-5.5 9v.2m3-4.3v.2m5.2-.5v.2m3 3.1v.2',
@@ -118,11 +118,6 @@ class Panel {
             }
             if (el.dataset.field) this.adjust(el.dataset.field, el.value);
             if (el.dataset.type) this.adjustType(el);
-            if (el.id === 'inkPicker') this.editInk('Color', el.value);
-            if (el.id === 'inkHex') {
-                const hex = '#' + el.value.trim().replace(/^#/, '');
-                if (colorPattern.test(hex)) this.editInk('Color', hex.toLowerCase());
-            }
         });
         this.layer.addEventListener('change', e => { if (!this.busy) void this.run(() => this.change(e.target)); });
         for (const type of ['keydown','keyup','keypress']) this.layer.addEventListener(type, e => e.stopPropagation());
@@ -177,6 +172,7 @@ class Panel {
     }
     dismiss() {
         if (!this.isOpen) return;
+        this.clearInkDraft();
         if (this.layer.hasAttribute('popover')) this.layer.hidePopover();
         this.layer.hidden = true;
         this.stopPreview();
@@ -222,6 +218,7 @@ class Panel {
         this.notice(msg, true);
     }
     draw(keep = false) {
+        this.clearInkDraft();
         const top = keep ? this.$('.scroll')?.scrollTop || 0 : 0;
         const live = !!this.themePreview;
         const avatar = this.tab === 2 && !this.page;
@@ -253,6 +250,8 @@ class Panel {
             this.drawRows();
         }
         if (top && this.$('.scroll')) this.$('.scroll').scrollTop = top;
+        this.palette = this.$('.inkPalette') ? bindPalette(this.screen, this.inkTarget,
+            (color, draft) => this.editInk('Color', color, draft), message => this.notice(message)) : null;
         this.paintInk();
         this.screen.querySelectorAll('.slider input').forEach(syncSlider);
         this.watchPreviews();
@@ -546,16 +545,31 @@ class Panel {
             this.notice('排版设置保存失败，请检查浏览器存储空间');
         });
     }
+    clearInkDraft() {
+        if (this.inkDraft) {
+            this.inkDraft = null;
+            this.fonts.updateStyle(active());
+        }
+    }
     paintInk() {
         if (!this.inkTarget || !this.$('.inkEditor')) return;
         const scope = this.global ? null : active();
-        const own = this.fonts.prefs.appearance?.find(row => row.theme === scope);
-        paintEditor(this.screen, this.inkTarget, this.fonts.appearance(scope), own, !!this.alternatePaper);
+        const records = this.inkDraft || this.fonts.prefs.appearance;
+        const own = records?.find(row => row.theme === scope);
+        paintEditor(this.screen, this.inkTarget, this.fonts.appearance(scope, records), own, !!this.alternatePaper, this.palette);
     }
-    editInk(field, value) {
+    editInk(field, value, draft = false) {
         if (!this.inkTarget) return;
         const patch = field ? { [this.inkTarget+field]: value === 'inherit' ? undefined : value } : null;
-        const saving = this.fonts.setAppearance(this.global ? null : active(), patch);
+        const scope = this.global ? null : active();
+        if (draft) {
+            this.inkDraft = this.fonts.patchedAppearance(scope, patch);
+            this.fonts.updateStyle(active(), this.inkDraft);
+            this.paintInk();
+            return;
+        }
+        this.inkDraft = null;
+        const saving = this.fonts.setAppearance(scope, patch);
         this.fonts.updateStyle(active());
         this.paintInk();
         saving.catch(() => {
@@ -567,7 +581,7 @@ class Panel {
     fontPage() {
         const f = this.fonts;
         if (f.error) return `<div class="empty">${esc(f.error)}</div>`;
-        if (this.inkTarget) return inkEditor(this.inkTarget, this.global, icon);
+        if (this.inkTarget) return inkEditor(this.inkTarget, this.global, icon, this.inkPage);
         const inherited = !this.global && f.follows(active());
         const choice = f.current(this.global ? null : active());
         const status = '生效中 · ' + (f.active || '美化原字体');
@@ -692,19 +706,6 @@ class Panel {
         if (target === null && !this.fonts.follows(active())) this.notice('全局默认已更新，本套美化有单独设置');
     }
     async change(el) {
-        if (el.id === 'inkHex') {
-            const raw = el.value.trim().replace(/^#/, '');
-            if (/^[a-f0-9]{3}$/i.test(raw)) {
-                this.editInk('Color', '#' + raw.toLowerCase().replace(/./g, '$&$&'));
-            } else if (!raw) {
-                this.editInk('Color', 'none');
-            } else if (!colorPattern.test('#' + raw)) {
-                this.notice('请输入三位或六位十六进制色号，例如 #8052B0');
-            }
-            const color = this.fonts.appearance(this.global ? null : active())[this.inkTarget+'Color'];
-            el.value = colorPattern.test(color) ? color.toUpperCase() : '';
-            return;
-        }
         if (el.files?.length) {
             const files = [...el.files];
             el.value = '';
@@ -815,6 +816,7 @@ class Panel {
                 if (!this.isOpen || !this.$('.inkOpen')) break;
                 this.fontScroll = this.$('.fontList').scrollTop;
                 this.inkTarget = 'quote';
+                this.inkPage = 'colors';
                 this.alternatePaper = false;
                 this.draw(); break;
             case 'inkBack':
@@ -823,8 +825,14 @@ class Panel {
                 this.$('.fontList').scrollTop = this.fontScroll;
                 this.$('.inkOpen')?.focus({preventScroll:true}); break;
             case 'inkTarget':
-                this.inkTarget = v; this.draw(); break;
-            case 'inkColor': this.editInk('Color',v); break;
+                this.inkTarget = v;
+                if (v === 'body') this.inkPage = 'colors';
+                this.draw(); break;
+            case 'inkPage': this.inkPage = v; this.draw(); break;
+            case 'inkColor':
+                if (v.startsWith('#')) this.palette.pick(v);
+                else this.editInk('Color',v);
+                break;
             case 'inkMark': this.editInk('Mark',v); break;
             case 'inkReset': this.editInk(null); break;
             case 'inkPaper': this.alternatePaper = !this.alternatePaper; this.paintInk(); break;

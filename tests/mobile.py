@@ -1,6 +1,7 @@
 """Phone regression test for the transformed, zero-height root in SillyTavern 1.19."""
 import json
 import os
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -875,8 +876,63 @@ def verify_ink(browser):
     tap('heavier', 'size')
     size = style('.mes_text p', 'fontSize')
     tap('inkOpen')
-    assert page.locator('.inkGrid button').count() == 21
+    assert page.locator('.inkSwatches button').count() == 18
+    assert page.locator('#inkPad').is_visible()
     tap('inkColor', '#b34063')
+    alpha = page.locator('#inkAlpha')
+    alpha.press('Home')
+    assert page.locator('#inkAlphaText').inner_text() == '0%'
+    assert style('q') == 'rgba(179, 64, 99, 0)' and style('p em') == 'rgb(34, 17, 68)'
+    for _ in range(5):
+        alpha.press('PageUp')
+    assert page.locator('#inkHex').input_value() == '#B3406380'
+    tap('inkColor', '#237969')
+    assert style('q') == 'rgba(35, 121, 105, 0.5)' and style('blockquote p') == style('q')
+    # The two-dimensional selector must respond to real touches and pointer drags.
+    pad = page.locator('#inkPad')
+    page.locator('#inkHue').press('Home')
+    pad.tap(position={'x':100,'y':20})
+    selected = page.locator('#inkHex').input_value()
+    assert selected.endswith('80') and selected != '#23796980'
+    box = pad.bounding_box()
+    page.mouse.move(box['x'] + 50, box['y'] + 30)
+    page.mouse.down()
+    page.mouse.move(box['x'] + box['width'] + 8, box['y'] - 6, steps=8)
+    assert style('q') == 'rgba(255, 0, 0, 0.5)'
+    page.mouse.up()
+    tap('inkPage', 'frames')
+    assert page.locator('.inkFrames button').count() == 12
+    tap('inkPage', 'colors')
+    assert page.locator('#inkHex').input_value() == '#FF000080'
+    page.locator('#inkHex').fill('#5988cc44')
+    page.locator('#inkHex').blur()
+    assert alpha.input_value() == '27'
+    assert style('q') == style('[data-example="quote"]')
+    tap('inkColor', '#237969')
+    assert page.locator('#inkHex').input_value() == '#23796944'
+    alpha.press('End')
+    tap('inkColor', '#b34063')
+    tap('inkPage', 'frames')
+    # A wrapping q and a multi-paragraph blockquote each have one outer box.
+    page.locator('.mes_text').evaluate("""el => el.insertAdjacentHTML('beforeend',
+        '<p class="long"><q>一行放不下的引语。<br>换行后仍然连在一起。' +
+        '不应该把每一行分别装进单独的小盒子里。</q></p>' +
+        '<blockquote class="long"><p><q>嵌套引语</q></p><p>第二段</p></blockquote>')""")
+    for mark in page.locator('.inkFrames button').evaluate_all('els => els.map(el=>el.dataset.value)'):
+        tap('inkMark', mark)
+        assert page.locator('p.long q, blockquote.long').evaluate_all('''els => els.length === 2 && els.every(el => {
+            const s = getComputedStyle(el);
+            return el.getClientRects().length === 1 && el.scrollWidth <= el.clientWidth + 1 &&
+                [s.borderLeftWidth, s.borderRightWidth, s.borderTopWidth, s.borderBottomWidth].every(x=>parseFloat(x)>0)
+        })'''), mark
+        assert style('blockquote.long q', 'borderTopWidth') == '0px'
+        # Gradients scale with the local font size, which differs in the preview.
+        image = re.sub(r'[0-9.]+px', 'px', style('q', 'backgroundImage'))
+        preview = re.sub(r'[0-9.]+px', 'px', style('[data-example="quote"]', 'backgroundImage'))
+        assert image == preview, mark
+    page.locator('.mes_text .long').evaluate_all('els=>els.forEach(el=>el.remove())')
+    tap('inkPage','marks')
+    assert page.locator('.inkGrid button').count() == 20
     # All twenty labels and their previews use the same CSS as the live chat.
     items = page.locator('.inkGrid button span')
     for mark in items.evaluate_all('els => els.map(el => el.parentElement.dataset.value)'):
@@ -890,9 +946,11 @@ def verify_ink(browser):
         }"""), mark
     tap('inkMark', 'wave')
     tap('inkTarget', 'italic')
+    tap('inkPage', 'colors')
     page.locator('#inkHex').fill('279')
     page.locator('#inkHex').blur()
     assert page.locator('#inkHex').input_value() == '#227799'
+    tap('inkPage', 'marks')
     tap('inkMark', 'frame')
     tap('inkTarget', 'body')
     assert page.locator('.inkGrid').count() == 0
@@ -928,11 +986,16 @@ def verify_ink(browser):
         page.set_viewport_size({'width':w, 'height':h})
         assert page.locator('.inkEditor *').evaluate_all('''els => els.every(el =>
             !el.clientWidth || el.scrollWidth <= el.clientWidth + 1)''')
+        tap('inkPage', 'frames')
+        tap('inkMark', 'stars')
+        assert page.locator('.inkFrames button').evaluate_all('els=>els.every(e=>e.scrollWidth<=e.clientWidth+1)')
+        tap('inkPage', 'marks')
         tap('inkMark', 'note')
         if h >= 480:
             assert page.locator('.inkPaper').bounding_box()['y'] >= page.locator('.inkBar').bounding_box()['y']
         tap('inkMark', 'wave')
         assert style('q', 'textDecorationStyle') == 'wavy'
+        tap('inkPage', 'colors')
     page.locator('#themes').select_option('冬日', force=True)
     assert style('q', 'textDecorationLine') == 'none'
     page.locator('#themes').select_option('Test', force=True)
@@ -950,19 +1013,42 @@ def verify_ink(browser):
     tap('inkBack')
     tap('scope', 1)
     tap('inkOpen')
+    tap('inkPage', 'marks')
     tap('inkMark', 'line')
+    tap('inkPage', 'colors')
     tap('inkColor', '#237969')
     tap('inkBack')
     tap('scope', 0)
     tap('inkOpen')
     assert style('q') == 'rgb(35, 121, 105)' and style('q','textDecorationLine') == 'underline'
+    tap('inkPage', 'marks')
     tap('inkMark', 'none')
     assert style('q','textDecorationLine') == 'none' and style('q') == 'rgb(35, 121, 105)'
     tap('inkMark', 'inherit')
+    tap('inkPage', 'colors')
     tap('inkColor', 'none')
     assert style('q','textDecorationLine') == 'underline' and style('q') == 'rgb(136, 85, 51)'
     tap('inkColor', 'inherit')
     assert style('q') == 'rgb(35, 121, 105)'
+    # Independent translucent colors and a full frame survive a reload.
+    tap('inkPage', 'frames')
+    tap('inkMark', 'petal')
+    tap('inkPage', 'colors')
+    colors = {'quote':'#BA3B6080', 'italic':'#333399BB', 'body':'#AA6000CC'}
+    for target, value in colors.items():
+        tap('inkTarget', target)
+        page.locator('#inkHex').fill(value)
+        page.locator('#inkHex').blur()
+    tap('inkBack')
+    page.reload()
+    chat()
+    page.locator('#jiji-wardrobe-open').tap()
+    tap('tab', 3)
+    tap('inkOpen')
+    for target, value in colors.items():
+        tap('inkTarget', target)
+        assert page.locator('#inkHex').input_value() == value
+    assert 'data:image/svg+xml' in style('q', 'backgroundImage')
     assert not errors, errors
     page.close()
     print('PASS color editor, quote and italic styles, persistence, resets and scope overrides')

@@ -210,3 +210,43 @@ test('正文、引用和斜体独立保存，允许只停用本套的一项，�
     await assert.rejects(f.setAppearance(null, null), /存储失败/);
     assert.equal(f.appearance(null).quoteColor, '#654987');
 });
+
+test('调色板与色号双向转换，灰阶保留色相，透明度覆盖 0 到 100%', async () => {
+    const { fromHex, toHex, withOpacity, parseHex } = await import('../palette.js');
+    for (const hex of ['#000000','#ffffff','#ff0000','#ffff00','#00ff00','#00ffff','#0000ff','#ff00ff','#b34063','#324789']) {
+        assert.equal(toHex(fromHex(hex)), hex);
+    }
+    assert.equal(fromHex('#777777', 128).h, 128);
+    assert.equal(toHex({h:360,s:1,v:1}), '#ff0000');
+    assert.equal(withOpacity('#abcdef',0), '#abcdef00');
+    assert.equal(withOpacity('#abcdef',50), '#abcdef80');
+    assert.equal(withOpacity('#abcdef80',100), '#abcdef');
+    assert.equal(parseHex('3C6'), '#33cc66');
+    assert.equal(parseHex('#A1D3'), '#aa11dd33');
+    assert.equal(parseHex('  #fCa8787A  '), '#fca8787a');
+    for (const invalid of ['red','#12345','3ca816zz','#123abc;','url(a)','']) assert.equal(parseHex(invalid), '');
+});
+
+test('全包框与常用装饰互不覆盖，草稿不写入存储，八位色按美化继承', async () => {
+    const { appearanceCSS, marks, frames, markStyle } = await import('../text-styles.js');
+    assert.equal(frames.size, 12);
+    assert.equal(new Set([...marks.keys(),...frames.keys()].map(markStyle)).size, 32);
+    for (const id of frames.keys()) {
+        const css = appearanceCSS('.mes_text',{italicMark:id});
+        assert.match(css, /inline-block/);
+        assert.match(css, /max-width:100%/);
+        assert.ok(css.includes(markStyle(id)));
+    }
+    const f = Object.create(FontLibrary.prototype);
+    f.prefs = {choices:[]};
+    f.request = async () => {};
+    f.style = {};
+    await f.setAppearance(null,{quoteColor:'#b3406380',quoteMark:'bubble'});
+    const draft = f.patchedAppearance('春',{quoteColor:'#aabbcc00'});
+    f.updateStyle('春', draft);
+    assert.match(f.style.textContent, /color:#aabbcc00!important/);
+    assert.deepEqual(f.appearance('春'), {quoteColor:'#b3406380',quoteMark:'bubble'});
+    f.updateStyle('春');
+    assert.match(f.style.textContent, /color:#b3406380!important/);
+    assert.doesNotMatch(f.style.textContent, /opacity:/);
+});

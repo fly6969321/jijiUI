@@ -5,12 +5,12 @@
     "optional": [],
     "js": "index.js",
     "author": "叽叽主题",
-    "version": "1.4.0",
+    "version": "1.4.1",
     "minimum_client_version": "1.19.0",
     "hooks": {
         "activate": "init"
     },
     "css": "entry.css",
-    "description": "手机端美化管理，支持主题预览、批量导入与删除、角色卡绑定、头像实时微调、字体预览、正文排版与配色、引用和斜体装饰。",
+    "description": "手机端美化管理，支持主题预览、批量导入与删除、角色卡绑定、头像实时微调、字体预览、正文排版、调色板、文字透明度和引用与斜体装饰。",
     "homePage": "https://github.com/fly6969321/jijiUI"
 }

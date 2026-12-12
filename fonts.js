@@ -136,8 +136,8 @@ export class FontLibrary {
     }
     current(theme) { return this.choice(this.follows(theme) ? null : theme); }
     typography(theme) { return textStyle(this.prefs.typography, theme); }
-    appearance(theme) { return appearance(this.prefs.appearance, theme); }
-    async setAppearance(theme, patch) {
+    appearance(theme, rows = this.prefs.appearance) { return appearance(rows, theme); }
+    patchedAppearance(theme, patch) {
         const records = this.prefs.appearance || [];
         const next = records.filter(row => row.theme !== theme);
         if (patch) {
@@ -146,7 +146,10 @@ export class FontLibrary {
             const values = appearance([row], theme);
             if (Object.keys(values).length) next.push({ theme, ...values });
         }
-        await this.save({ ...this.prefs, appearance:next });
+        return next;
+    }
+    async setAppearance(theme, patch) {
+        await this.save({ ...this.prefs, appearance:this.patchedAppearance(theme, patch) });
     }
     async setTypography(theme, patch) {
         const records = this.prefs.typography || [];
@@ -265,7 +268,7 @@ export class FontLibrary {
         }
         this.updateStyle(theme);
     }
-    updateStyle(theme) {
+    updateStyle(theme, rows) {
         const family = this.face ? `"${this.face.family}", sans-serif` : '';
         const { size, weight } = this.typography(theme);
         const normal = ':not([class*="fa-"],.fa,.icon,code,pre,kbd,samp,pre *,code *,[class*="icon-"])';
@@ -276,6 +279,6 @@ export class FontLibrary {
             {font-family:${family}!important}` : '';
         const format = (size ? `font-size:${size}px!important;` : '') + (weight ? `font-weight:${weight}!important;` : '');
         const text = format ? `${body},${body} :is(p,q,em,span,li,blockquote,div,td):not(strong *,b *,h1 *,h2 *,h3 *,h4 *,h5 *,h6 *)${normal}{${format}}` : '';
-        this.style.textContent = ui + font + text + appearanceCSS(body, this.appearance(theme));
+        this.style.textContent = ui + font + text + appearanceCSS(body, this.appearance(theme, rows));
     }
 }

@@ -1,4 +1,4 @@
-// Only allow predefined decorations and six-digit colors into the chat stylesheet.
+// Only allow predefined decorations and RGB or RGBA hex colors into the chat stylesheet.
 // All marks use the text color, so they work with light and dark themes.
 const tint = amount => `color-mix(in srgb,currentColor ${amount}%,transparent)`;
 const line = (style, thickness = '.09em') =>
@@ -31,7 +31,50 @@ export const marks = new Map([
     ['note', ['便签框', `${frame('solid','.16em')};background:${tint(7)};box-shadow:.12em .14em ${tint(32)}`]],
 ]);
 
-export const colorPattern = /^#[0-9a-f]{6}$/i;
+// The frame surrounds the whole passage. All ornaments are backgrounds, so
+// q::before / q::after remain available for the host's quotation marks.
+const box = (edge, radius, paint, shadow = 'none') =>
+    `border:${edge};border-radius:${radius};padding:.04em .52em;background:${paint};box-shadow:${shadow}`;
+const hairline = amount => `1px solid ${tint(amount)}`;
+const pin = (at, color) => `radial-gradient(circle at ${at},${color} 0 .095em,transparent .115em)`;
+// These small ornaments sit in the padding, without overwriting quote glyphs.
+function ornament(shapes) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${shapes}</svg>`;
+    return `url('data:image/svg+xml,${encodeURIComponent(svg)}')`;
+}
+const twinkle = ornament('<path fill="#ffd77c" stroke="#b88844" stroke-width="1.5" stroke-linejoin="round" d="M11 1Q12 10 21 11Q12 12 11 23Q10 12 1 11Q10 10 11 1Z"/><circle cx="20" cy="4" r="2" fill="#e99f58"/>');
+const blossom = ornament('<g fill="#ffb6c7" stroke="#c76889" stroke-width="1.4"><path d="M12 5C17-2 24 6 18 10C27 14 20 23 15 18C13 27 3 21 7 15C-2 16 0 5 7 8C3 1 10-1 12 5Z"/></g><circle cx="12" cy="12" r="3" fill="#fff3b2"/>');
+const bookmark = ornament('<path d="M5 0H19V22L12 16L5 22Z" fill="#cd7d60" stroke="#995c49"/><path d="M8 0V15L12 12L16 15V0" stroke="#ffdda1" fill="none" stroke-width="1.3"/>');
+
+export const frames = new Map([
+    ['bubble', ['软糖气泡', box(hairline(48), '.85em .85em .85em .13em',
+        `linear-gradient(145deg,${tint(6)},${tint(20)})`, `0 .1em .22em ${tint(14)}`)]],
+    ['comic', ['漫画对白', box('1.5px solid currentColor', '.58em .58em .12em .58em',
+        `radial-gradient(${tint(16)} .045em,transparent .058em) 0 0 / .31em .31em`, `.12em .13em 0 ${tint(72)}`)]],
+    ['letter', ['双线信笺', box(`3px double ${tint(73)}`, '.18em',
+        `linear-gradient(90deg,${tint(13)},transparent 35% 65%,${tint(13)})`)]],
+    ['patch', ['手缝布贴', box(`1px dashed ${tint(84)}`, '.44em',
+        `repeating-linear-gradient(45deg,${tint(9)} 0 2px,${tint(15)} 2px 4px)`, `0 0 0 2px ${tint(19)}`)]],
+    ['postage', ['花边邮票', box(`2px dotted ${tint(75)}`, '.12em',
+        tint(7), `inset 0 0 0 1px ${tint(38)}`)]],
+    ['fold', ['折角便签', box(hairline(52), '.22em .5em .22em .22em',
+        `linear-gradient(225deg,${tint(55)} .43em,transparent .45em),linear-gradient(110deg,${tint(18)},${tint(4)})`, `0 2px 0 ${tint(16)}`)]],
+    ['ticket', ['电影票根', box(hairline(58), '.22em',
+        `${pin('left center','currentColor')},${pin('right center','currentColor')},repeating-linear-gradient(${tint(70)} 0 2px,transparent 2px 4px) .38em 0 / 1px 100% no-repeat,${tint(11)}`) + ';padding-inline:.72em .48em']],
+    ['stack', ['叠页手账', box(hairline(60), '.32em',
+        tint(5), `.11em .11em 0 #ebafbaab,.22em .22em 0 #73beb0a6`)]],
+    ['petal', ['樱花手札', box(hairline(54), '.75em .16em',
+        `${blossom} left .15em center / .83em .83em no-repeat,${blossom} right .15em center / .83em .83em no-repeat,linear-gradient(120deg,#f9aeca54,transparent 50%,#f9aeca54)`) + ';padding-inline:1.05em']],
+    ['stars', ['星光胶囊', box(hairline(55), '1em',
+        `${twinkle} left .16em center / .83em .83em no-repeat,${twinkle} right .16em center / .83em .83em no-repeat,${tint(11)}`) + ';padding-inline:1.05em']],
+    ['prism', ['极光玻璃', box(hairline(42), '.48em',
+        'linear-gradient(120deg,#64dacd55,#bda4ff3b 52%,#ffa6c651)', 'inset 0 1px 0 #ffffff70,0 .09em .26em #a077ea3d')]],
+    ['ledger', ['复古书签', box(hairline(62), '.14em',
+        `${bookmark} left .12em top / .92em .92em no-repeat,linear-gradient(90deg,#dea45333,transparent 65%),${tint(6)}`) + ';padding-inline:1.12em .42em']],
+]);
+
+export const colorPattern = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i;
+const styles = new Map([...marks, ...frames]);
 
 // Missing fields inherit individually. "none" opts out of a global setting.
 export function appearance(records = [], theme) {
@@ -41,16 +84,16 @@ export function appearance(records = [], theme) {
     for (const key of ['bodyColor','quoteColor','italicColor','quoteMark','italicMark']) {
         const value = local?.[key] ?? global?.[key];
         if (value === 'none' || (typeof value === 'string' &&
-            (key.endsWith('Color') ? colorPattern.test(value) : marks.has(value)))) result[key] = value;
+            (key.endsWith('Color') ? colorPattern.test(value) : styles.has(value)))) result[key] = value;
     }
     return result;
 }
 
 export function markStyle(id) {
-    if (!marks.has(id)) return '';
+    if (!styles.has(id)) return '';
     // Paint every line of a wrapped inline phrase. Leave the original DOM untouched.
     const base = '-webkit-box-decoration-break:clone;box-decoration-break:clone;background:none;border:0;box-shadow:none;text-decoration:none;text-shadow:none';
-    return (base + ';' + marks.get(id)[1]).split(';').map(rule => rule + '!important;').join('');
+    return (base + ';' + styles.get(id)[1]).split(';').map(rule => rule + '!important;').join('');
 }
 
 export function appearanceCSS(root, settings) {
@@ -63,9 +106,20 @@ export function appearanceCSS(root, settings) {
     let css = body ? `${root},${root} ${normal}:where(:not(q *,blockquote *,em *,i *))${except}{${body}}` : '';
     for (const [key, selector] of [['quote',quote],['italic',italic]]) {
         const ink = color(settings[key+'Color']);
-        const mark = markStyle(settings[key+'Mark']);
+        const id = settings[key+'Mark'];
+        const mark = markStyle(id);
+        const target = `${root} ${selector}${except}`;
         if (!ink && !mark) continue;
-        css += `${root} ${selector}${except}{${ink}${mark}}`;
+        if (ink) css += `${target}{${ink}}`;
+        if (frames.has(id)) {
+            // One box for a wrapping phrase or an entire block, even when a
+            // blockquote contains q or an author uses nested emphasis.
+            const outer = `${target}:where(:not(${selector} *))`;
+            css += `${outer}{${mark}display:inline-block!important;vertical-align:middle;box-sizing:border-box!important;max-width:100%!important;overflow-wrap:anywhere!important;white-space:normal!important;margin-block:.12em!important}`;
+            if (key === 'quote') css += `${outer}:is(blockquote){display:block!important;padding-block:.22em!important}
+                ${outer}:is(blockquote)>p:first-child{margin-top:0!important}
+                ${outer}:is(blockquote)>p:last-child{margin-bottom:0!important}`;
+        } else if (mark) css += `${target}{${mark}}`;
         // A blockquote often contains its own paragraphs with explicit theme colors.
         // Inherit the nearest styled text so italics inside a quote stay independent.
         if (ink) css += `${root} ${selector}${except} ${normal}${except}{color:inherit!important}`;

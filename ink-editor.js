@@ -1,13 +1,16 @@
-import { colorPattern, marks, markStyle } from './text-styles.js';
+import { colorPattern, frames, marks, markStyle } from './text-styles.js';
 
 const targets = { body:'正文', quote:'引用', italic:'斜体' };
 const swatches = [
     ['墨黑','#383543'], ['栗棕','#865144'], ['莓红','#b34063'],
     ['琥珀','#b57027'], ['松绿','#237969'], ['海蓝','#3d71b9'],
     ['堇紫','#8052b0'], ['樱粉','#f2a8c5'], ['月白','#faf7ed'],
+    ['纯黑','#000000'], ['灰褐','#a69892'], ['珊瑚','#eb767d'],
+    ['奶杏','#f3c588'], ['薄荷','#9edccb'], ['雾蓝','#95c7ee'],
+    ['藤紫','#c8b5f5'], ['桃粉','#f9d3df'], ['纯白','#ffffff'],
 ];
 
-export function inkEditor(key, global, icon) {
+export function inkEditor(key, global, icon, page) {
     const label = targets[key];
     const action = (field, value, text, cls='') =>
         `<button type="button" data-do="ink${field}" data-value="${value}" class="${cls}">${text}</button>`;
@@ -16,10 +19,29 @@ export function inkEditor(key, global, icon) {
         `<button type="button" data-do="inkTarget" data-value="${name}" aria-pressed="${key===name}" class="${key===name?'on':''}"><span class="inkDot"></span>${text}</button>`).join('');
     const presets = swatches.map(([name, hex]) =>
         `<button type="button" data-do="inkColor" data-value="${hex}" aria-label="${name} ${hex}" style="--paint:${hex}"></button>`).join('');
-    const designs = key === 'body' ? '' : `
-        <div class="inkMarkHead line"><b class="grow">${label}装饰 <small>${marks.size} 款</small></b>${follow('Mark')}</div>
-        <div class="inkGrid">${action('Mark','none','无装饰')}
-            ${Array.from(marks, ([id,[title]]) => action('Mark',id,`<span style="${markStyle(id)}">${title}</span>`)).join('')}
+    const categories = [['colors',icon('palette',15)+'调色板'],['marks',`常用装饰 <small>${marks.size}</small>`],['frames',`全包框 <small>${frames.size}</small>`]];
+    const navigation = key === 'body' ? '' : `<div class="inkNav" role="group" aria-label="${label}样式">
+        ${categories.map(([id,text]) => `<button type="button" data-do="inkPage" data-value="${id}" aria-pressed="${page===id}">${text}</button>`).join('')}
+    </div>`;
+    const range = (id, name, max) => `<label class="inkRange"><span>${name}</span><span class="inkTrack">
+        <input type="range" id="ink${id}" aria-label="${label}${name}" min="0" max="${max}" step="1"></span>
+        <output id="ink${id}Text" for="ink${id}"></output></label>`;
+    const palette = `<div class="inkPalette">
+        <div class="inkLine">
+            <input type="color" aria-label="选择${label}颜色" id="inkPicker">
+            <input type="text" id="inkHex" aria-label="${label}色号" spellcheck="false" autocomplete="off" maxlength="9" placeholder="原色">
+            <span class="grow"></span>
+            ${action('Color','none','原色','inkChoice')}${follow('Color')}
+        </div>
+        <div id="inkPad" role="group" tabindex="0"></div>
+        ${range('Hue','色相',360)}${range('Alpha','不透明度',100)}
+        <div class="inkSwatches" role="group" aria-label="常用色">${presets}</div>
+    </div>`;
+    const framed = page === 'frames';
+    const designs = () => `<div class="inkMarkHead line"><b class="grow">${label}${framed?'全包框':'装饰'}</b>
+        ${action('Mark','none','无装饰','inkChoice')}${follow('Mark')}</div>
+        <div class="inkGrid${framed?' inkFrames':''}">
+            ${Array.from(framed ? frames : marks, ([id,[title]]) => action('Mark',id,`<span style="${markStyle(id)}">${title}</span>`)).join('')}
         </div>`;
     return `<div class="inkBar">
         <button type="button" class="plain" data-do="inkBack">${icon('arrow',15)}返回</button>
@@ -32,27 +54,15 @@ export function inkEditor(key, global, icon) {
             <button type="button" class="plain" data-do="inkPaper" aria-label="切换示例底色" title="切换示例底色">${icon('paper',17)}</button>
         </div>
         <div class="segments" role="group" aria-label="调整文字类型">${targetButtons}</div>
-        <div class="inkPalette">
-            <div class="inkLine">
-                <input type="color" aria-label="选择${label}颜色" id="inkPicker">
-                <input type="text" id="inkHex" aria-label="${label}色号" spellcheck="false" autocomplete="off" maxlength="7" placeholder="原色">
-                <span class="grow"></span>
-                ${action('Color','none','原色','inkChoice')}${follow('Color')}
-            </div>
-            <div class="inkSwatches" role="group" aria-label="常用色">${presets}</div>
-        </div>
-        ${designs || '<small class="inkHelp">点色块自选颜色，或输入十六进制色号。选择「引用」或「斜体」可设置文字装饰。</small>'}
+        ${navigation}
+        ${page === 'colors' ? palette : designs()}
     </div>`;
 }
 
-// Refresh in place: keep the native color picker, keyboard and scroll position alive.
-export function paintEditor(root, target, values, own, alternate) {
+// Keep the native color picker, keyboard and scroll position alive.
+export function paintEditor(root, target, values, own, alternate, palette) {
     const paper = root.querySelector('.inkPaper');
     paper.classList.toggle('alternate', alternate);
-    const selected = field => {
-        const prop = target + field;
-        return own?.[prop] ?? (root.querySelector(`[data-do="ink${field}"][data-value="inherit"]`) ? 'inherit' : 'none');
-    };
     for (const key of Object.keys(targets)) {
         const color = values[key+'Color'];
         const sample = paper.querySelector(`[data-example="${key}"]`);
@@ -60,15 +70,11 @@ export function paintEditor(root, target, values, own, alternate) {
         const dot = root.querySelector(`[data-do="inkTarget"][data-value="${key}"] .inkDot`);
         dot.style.backgroundColor = sample.style.color = colorPattern.test(color) ? color : '';
     }
-    const color = values[target+'Color'];
-    const hex = colorPattern.test(color) ? color : '';
-    const input = root.querySelector('#inkHex');
-    if (root.getRootNode().activeElement !== input) input.value = hex.toUpperCase();
-    root.querySelector('#inkPicker').value = hex || (root.closest('.dark') ? '#faf7ed' : '#383543');
-    for (const field of ['Color','Mark']) {
-        const choice = selected(field);
-        for (const item of root.querySelectorAll(`[data-do="ink${field}"]`)) {
-            item.setAttribute('aria-pressed',String(item.dataset.value === choice));
-        }
+    const field = palette ? 'Color' : 'Mark';
+    const prop = target + field;
+    const choice = own?.[prop] ?? (root.querySelector(`[data-do="ink${field}"][data-value="inherit"]`) ? 'inherit' : 'none');
+    if (palette) palette.sync(values[prop]);
+    for (const item of root.querySelectorAll(`[data-do="ink${field}"]:not(.inkSwatches button)`)) {
+        item.setAttribute('aria-pressed',String(item.dataset.value === choice));
     }
 }
