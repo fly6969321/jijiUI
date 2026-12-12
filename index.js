@@ -1,6 +1,6 @@
 import { Wardrobe, context, active, names, card } from './host.js';
 import { clamp, keyOf, LIMITS } from './core.js';
-import { builtins, online, fontURL } from './fonts.js';
+import { builtins, online, fontURL, requestOnline, typeFields } from './fonts.js';
 
 const paths = {
     close:'m6 6 12 12M18 6 6 18', search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
@@ -31,6 +31,7 @@ class Panel {
         this.selected = new Set();
         this.limit = 60;
         this.palettes = new Map();
+        this.previews = new Map();
         const host = document.createElement('div');
         host.id = 'jiji-wardrobe';
         document.body.append(host);
@@ -46,7 +47,13 @@ class Panel {
           </div></dialog>`;
         this.modal = this.$('dialog');
         this.screen = this.$('.screen');
+        this.modal.addEventListener('close', () => {
+            if (!this.modal.open) this.clearPreviews();
+        });
         this.modal.addEventListener('cancel', e => { if (e.target === this.modal) { e.preventDefault(); this.close(); } });
+        this.modal.addEventListener('keydown', e => {
+            if (e.key === 'Escape' && this.tab === 2) { e.preventDefault(); this.close(); }
+        });
         this.modal.addEventListener('click', e => {
             if (e.target === this.modal) {
                 const rect = this.modal.getBoundingClientRect();
@@ -64,6 +71,7 @@ class Panel {
                 this.drawRows();
             }
             if (el.dataset.field) this.adjust(el.dataset.field, el.value);
+            if (el.dataset.type) this.adjustType(el);
         });
         this.modal.addEventListener('change', e => { if (!this.busy) void this.run(() => this.change(e.target)); });
         for (const type of ['keydown','keyup','keypress']) this.modal.addEventListener(type, e => e.stopPropagation());
@@ -77,8 +85,18 @@ class Panel {
         if (this.modal.open) return;
         this.reset();
         this.draw();
-        this.modal.showModal();
+        this.present();
         if (!this.palettes.size) this.colors();
+    }
+    present() {
+        // Even a transparent modal backdrop makes the chat inert. Only the avatar
+        // controls should stay on screen while the user scrolls the conversation.
+        if (this.modal.classList.contains('compact')) {
+            if (document.querySelector('#rm_extensions_block.openDrawer')) {
+                document.querySelector('#extensions-settings-button > .drawer-toggle')?.click();
+            }
+            this.modal.show();
+        } else this.modal.showModal();
     }
     async colors() {
         try {
@@ -123,7 +141,10 @@ class Panel {
     }
     draw(keep = false) {
         const top = keep ? this.$('.scroll')?.scrollTop || 0 : 0;
-        this.modal.classList.toggle('compact', this.tab === 2 && !this.page);
+        const compact = this.tab === 2 && !this.page;
+        const reopen = this.modal.open && this.modal.classList.contains('compact') !== compact;
+        if (reopen) this.modal.close();
+        this.modal.classList.toggle('compact', compact);
         this.modal.classList.toggle('dockTop', !!this.dockTop);
         this.$('.headerNote').textContent = this.page ? '' : this.tab === 0 ? `${names().length + this.app.pending.size} 套美化` : active();
         if (this.tab === 2 && !this.page) {
@@ -142,7 +163,9 @@ class Panel {
                 <div class="scroll rows"></div><footer></footer>`;
             this.drawRows();
         }
+        if (reopen) this.present();
         if (top && this.$('.scroll')) this.$('.scroll').scrollTop = top;
+        this.watchPreviews();
     }
     reloadBar() {
         return this.app.needsReload ? `<div class="tip">刷新后同步酒馆美化列表${btn('reload','刷新酒馆','plain')}</div>` : '';
@@ -217,11 +240,38 @@ class Panel {
             <footer>${btn('back','返回','soft grow')}${link ? btn('bind','解除绑定','danger grow',data('')) : ''}</footer>`;
         this.draw();
     }
+    avatarSelector() {
+        return `#chat .mes[is_user="${this.side === 'user'}"]:not([is_system="true"]) .mesAvatarWrapper .avatar`;
+    }
+    locateAvatar() {
+        const chat = document.getElementById('chat');
+        const area = chat?.getBoundingClientRect();
+        const panel = this.modal.getBoundingClientRect();
+        if (!area) return;
+        const top = Math.max(area.top, this.dockTop ? panel.bottom : 0);
+        const bottom = Math.min(area.bottom, this.dockTop ? innerHeight : panel.top);
+        const center = (top + bottom) / 2;
+        let nearest;
+        for (const face of document.querySelectorAll(this.avatarSelector())) {
+            const rect = face.getBoundingClientRect();
+            if (!rect.height || !rect.width || getComputedStyle(face).visibility === 'hidden') continue;
+            const offset = rect.top + rect.height / 2 - center;
+            if (!nearest || Math.abs(offset) < Math.abs(nearest.offset)) nearest = { face, offset };
+        }
+        if (!nearest) return this.notice('没有找到这一侧的头像，请检查聊天和头像显示设置');
+        chat.scrollBy({ top: nearest.offset, behavior:'instant' });
+        // At either end of the chat there may be no scroll range left.
+        const rect = nearest.face.getBoundingClientRect();
+        if ((this.dockTop && rect.top < top) || (!this.dockTop && rect.bottom > bottom)) {
+            this.dockTop = !this.dockTop;
+            this.draw();
+        }
+    }
     avatar() {
         const mine = this.side === 'user', current = card();
         const personal = !!current && !!this.app.profile(current.avatar);
         const p = this.app.effective()?.[this.side] || {};
-        const face = document.querySelector(`#chat .mes[is_user="${mine}"]:not([is_system="true"]) .mesAvatarWrapper .avatar`);
+        const face = document.querySelector(this.avatarSelector());
         const width = face?.offsetWidth || parseInt(getComputedStyle(document.documentElement).getPropertyValue('--avatar-base-width')) || 50;
         const labels = { size:'大小', x:'左右', y:'上下' };
         const sliders = Object.entries(LIMITS).map(([field,[min,max]]) => {
@@ -235,7 +285,7 @@ class Panel {
         const hidden = context().powerUserSettings.hideChatAvatars_enabled || context().powerUserSettings.chat_display === 2;
         return `<div class="scroll tune"><div class="line">
             <div class="segments grow">${btn('side','角色',mine ? '' : 'on',data('bot'))}${btn('side','自己',mine ? 'on' : '',data('user'))}</div>
-            ${btn('reset',icon('reset',16)+'还原','plain')}</div>
+            ${btn('locate','定位头像','plain')}${btn('reset',icon('reset',16)+'还原','plain')}</div>
             ${hidden ? '<small class="warning">当前模式可能隐藏头像，请在酒馆设置中打开头像显示。</small>' : ''}
             ${sliders}
             ${current ? toggle('personal',`仅对「${esc(current.name)}」单独调整`,personal) : ''}
@@ -247,6 +297,81 @@ class Panel {
         range.value = clamp(field, value);
         range.parentElement.querySelector('output').textContent = range.value;
         this.app.edit(this.side, { [field]: Number(range.value) });
+    }
+    clearPreviews() {
+        this.observer?.disconnect();
+        for (const preview of this.previews.values()) preview.release();
+        this.previews.clear();
+    }
+    watchPreviews() {
+        this.observer?.disconnect();
+        const list = this.$('.fontList');
+        if (!list || !this.online || this.multi) return this.clearPreviews();
+        const samples = list.querySelectorAll('[data-online]');
+        if (!window.IntersectionObserver) {
+            samples.forEach(el => this.loadPreview(el));
+            return;
+        }
+        this.observer = new IntersectionObserver(entries => {
+            for (const entry of entries) {
+                if (!entry.isIntersecting || !entry.target.isConnected) continue;
+                this.observer.unobserve(entry.target);
+                this.loadPreview(entry.target);
+            }
+        }, { root:list, rootMargin:'100px 0px' });
+        samples.forEach(el => this.observer.observe(el));
+    }
+    async loadPreview(el) {
+        const name = el.dataset.online;
+        const preview = this.previews.get(name) || requestOnline(name);
+        this.previews.set(name, preview);
+        try {
+            const { family } = await preview.ready;
+            if (!el.isConnected || this.previews.get(name) !== preview) return;
+            el.style.fontFamily = `"${family}", sans-serif`;
+            el.className = 'sample';
+            el.textContent = sample;
+        } catch {
+            if (this.previews.get(name) !== preview) return;
+            this.previews.delete(name);
+            if (!el.isConnected) return;
+            el.textContent = '预览未加载';
+            el.closest('.type').insertAdjacentHTML('afterend',btn('retryPreview','重试预览 · '+esc(name),'plain retry',data(name)));
+        }
+    }
+    typeValues() {
+        const settings = this.fonts.typography(this.global ? null : active());
+        const body = document.querySelector('#chat .mes:not([is_system="true"]) .mes_text p') ||
+            document.querySelector('#chat .mes_text');
+        const computed = body && getComputedStyle(body);
+        for (const [key, { min, max, step, initial }] of Object.entries(typeFields)) {
+            const current = parseFloat(key === 'size' ? computed?.fontSize : computed?.fontWeight);
+            const base = !this.global && current ? Math.round(current / step) * step : initial;
+            settings[key] ??= Math.max(min, Math.min(max, base));
+        }
+        return settings;
+    }
+    typeControls(values) {
+        return Object.entries(typeFields).map(([key, { label, min, max, step }]) => {
+            const val = values[key];
+            return `<div class="slider">
+                <label for="type-${key}">${label}<output>${val}</output></label>
+                ${btn('lighter',icon('minus'),'step',data(key)+` aria-label="减小${label}"`)}
+                <input type="range" id="type-${key}" data-type="${key}" min="${min}" max="${max}" step="${step}" value="${val}">
+                ${btn('heavier',icon('add'),'step',data(key)+` aria-label="增大${label}"`)}</div>`;
+        }).join('');
+    }
+    adjustType(range) {
+        const key = range.dataset.type;
+        range.parentElement.querySelector('output').textContent = range.value;
+        const target = this.global ? null : active();
+        const save = this.fonts.setTypography(target, { [key]: range.valueAsNumber });
+        this.fonts.updateStyle(active());
+        this.$('.sentence').style[key === 'size' ? 'fontSize' : 'fontWeight'] = range.value + (key === 'size' ? 'px' : '');
+        save.catch(() => {
+            this.fonts.updateStyle(active());
+            this.notice('排版设置保存失败，请检查浏览器存储空间');
+        });
     }
     fontPage() {
         const f = this.fonts;
@@ -262,27 +387,33 @@ class Panel {
         const row = name => {
             const builtin = !f.names.includes(name) && builtins.get(name);
             const family = builtin ? 'JijiSample'+builtin : name === f.active ? f.face?.family : '';
-            const sub = family ? `<span class="sample" style="font-family:${family},sans-serif">${sample}</span>` :
-                `<small>${online.get(name)?.[2] || '本机导入'}</small>`;
+            const sub = remote ? `<span class="pending" data-online="${esc(name)}">正在加载预览…</span>` :
+                family ? `<span class="sample" style="font-family:${family},sans-serif">${sample}</span>` :
+                '<small>本机导入</small>';
             const checked = choice === name;
             return btn(this.multi ? 'pick' : 'useFont', (this.multi ? this.check(name) : '') +
                 `<span class="info"><b>${esc(name)}</b>${sub}</span>${this.multi ? '' : `<span class="status">${checked ? icon('tick',15)+'已选' : '使用'}</span>`}`,
-                'row type '+(checked ? 'active ' : '')+(family ? '' : 'noSample'),data(name));
+                'row type '+(checked ? 'active ' : '')+(family || remote ? '' : 'noSample'),data(name));
         };
         const remote = this.online && !this.multi;
         const switcher = '<div class="catalog">'+
             btn('catalog','内置字体 · '+builtins.size,remote?'':'on',data(0))+
             btn('catalog','热门在线 · '+online.size,remote?'on':'',data(1))+'</div>';
-        const sampleStyle = f.face ? `style="font-family:${f.face.family},sans-serif"` : '';
+        const format = this.typeValues();
+        const sampleStyle = (f.face ? `font-family:'${f.face.family}',sans-serif;` : '') +
+            `font-size:${format.size}px;font-weight:${format.weight};`;
         return `<div class="scroll fontList">
             ${this.multi ? '<div class="pageTitle">选择要删除的本机字体</div>' : `
             <div class="segments">${btn('scope','本套美化',this.global?'':'on',data(0))}${btn('scope','全局默认',this.global?'on':'',data(1))}</div>
             <div class="preview"><div class="line"><small class="grow">生效中 · ${esc(current || '美化原字体')}</small>
             ${btn('useFont',this.global?'清除默认':'跟随全局','plain',data('')+(choice?'':' disabled'))}</div>
-            <div class="sentence" ${sampleStyle}>月色落在窗前，风翻过一页书。</div>
-            <small>${this.global ? '只影响没有单独设置字体的美化。' : '本套设置优先于全局默认。'}</small></div>
+            <div class="sentence" style="${sampleStyle}">月色落在窗前，风翻过一页书。</div>
+            <small>${this.global ? '已有单独设置的美化会保留对应选项。' : '本套设置优先于全局默认。'}</small></div>
+            <div class="typography"><div class="line"><b class="grow">正文排版</b>
+            ${btn('resetType',icon('reset',15)+'还原排版','plain')}</div>${this.typeControls(format)}
+            <small>字号单位为像素，部分字体只有常规和粗体两档。</small></div>
             ${toggle('whole','界面也使用所选字体',f.prefs.whole)}${switcher}`}
-            ${remote ? '<small class="onlineNote">由 ZeoSeven 提供，选用后联网加载。断网时可切回内置字体。</small>' : ''}
+            ${remote ? '<small class="onlineNote">ZeoSeven 联网预览，点「使用」才会替换正文。</small>' : ''}
             ${!remote && f.names.length ? '<div class="section">本机字体</div>'+f.names.map(row).join('') : ''}
             ${this.multi ? '' : (!remote && f.names.length ? '<div class="section">随包字体</div>' : '')+Array.from((remote ? online : builtins).keys(),row).join('')}
             <small class="caption">本机字体和选择记录仅保存在当前浏览器。清除网站数据会移除它们。</small>
@@ -412,12 +543,31 @@ class Panel {
                 this.app.bind(this.target,v); this.page = null; this.draw();
                 this.notice(v ? '已绑定 · '+v : '已解除绑定'); break;
             case 'dock': this.dockTop = !this.dockTop; this.draw(); break;
+            case 'locate': this.locateAvatar(); break;
             case 'side': this.side = v; this.draw(); break;
             case 'less': case 'plus':
                 this.adjust(v,Number(this.$('#field-'+v).value)+(action === 'less' ? -1 : 1)); break;
             case 'reset': this.app.edit(this.side,null); this.draw(); break;
             case 'scope': this.global = v === '1'; this.draw(); break;
-            case 'catalog': this.online = v === '1'; this.draw(); break;
+            case 'catalog':
+                this.online = v === '1'; this.draw();
+                this.$('.catalog').scrollIntoView({ block:'start' }); break;
+            case 'retryPreview': {
+                const el = [...this.screen.querySelectorAll('[data-online]')].find(n => n.dataset.online === v);
+                if (!el) break;
+                el.closest('.type').nextElementSibling?.closest('.retry')?.remove();
+                el.textContent = '正在加载预览…';
+                void this.loadPreview(el);
+                break;
+            }
+            case 'lighter': case 'heavier': {
+                const range = this.$('#type-'+v);
+                if (action === 'lighter') range.stepDown(); else range.stepUp();
+                this.adjustType(range); break;
+            }
+            case 'resetType':
+                await this.fonts.setTypography(this.global ? null : active(), null);
+                this.fonts.updateStyle(active()); this.draw(true); break;
             case 'fontImport': this.$('#fontFiles').click(); break;
             case 'useFont': {
                 this.wait('正在加载字体…');
@@ -450,6 +600,7 @@ export function init() {
     link.tabIndex = 0;
     link.innerHTML = `<b>${mark(30)}叽叽主题 <small>Theme</small></b><span class="jj-chevron">${icon('arrow',18)}</span>`;
     const entry = document.createElement('div');
+    entry.id = 'jiji-wardrobe-entry';
     entry.className = 'extension_settings';
     const drawer = document.createElement('div');
     drawer.className = 'inline-drawer';

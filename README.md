@@ -1,6 +1,14 @@
 # 叽叽主题
 
-适配 SillyTavern 1.19.0 和 1.19.1 的手机端界面。插件版本 1.1.0。无需构建，不依赖酒馆助手或额外的后端插件。
+适配 SillyTavern 1.19.0 和 1.19.1 的手机端界面。插件版本 1.2.0。无需构建，不依赖酒馆助手或额外的后端插件。
+
+![手机预览中的头像调整、正文排版和在线字体](docs/preview-1.2.png)
+
+### 1.2.0 更新
+
+- 给扩展栏入口下方增加 6 像素间距，保留原有高度和图标大小。
+- 打开「头像」时可以直接滑动正文，新增「定位头像」。修复角色绑定页美化过多时标题被遮挡的问题。
+- 新增 8 款随包字体，在线列表按需显示真实字形。新增正文的字号和粗细设置。
 
 ## 在酒馆中安装
 
@@ -16,7 +24,7 @@ https://github.com/fly6969321/jijiUI.git
 
 ## 手动安装独立 ZIP 包
 
-从 1.0.0 升级时，直接用新版覆盖原插件目录中的文件并刷新页面，保留原目录名 `st-jiji-wardrobe`。新旧版共用角色绑定、头像调整和本机字体设置。旧版无需单独保留。
+从 1.0.0 或 1.1.0 手动升级时，直接用新版覆盖原插件目录中的文件并刷新页面，保留原目录名 `st-jiji-wardrobe`。新旧版共用角色绑定、头像调整和本机字体设置。旧版无需单独保留。
 
 将压缩包解压到运行酒馆的设备上。默认单用户安装后应有下面的文件。
 
@@ -33,7 +41,7 @@ SillyTavern/data/default-user/extensions/st-jiji-wardrobe/manifest.json
 如果酒馆在 `~/SillyTavern`，ZIP 存在手机下载目录，且 Termux 已获得共享存储访问权限，可以直接运行下面的命令。
 
 ```sh
-unzip -n ~/storage/downloads/st-jiji-theme-v1.1.0.zip -d ~/SillyTavern/data/default-user/extensions/
+unzip -n ~/storage/downloads/st-jiji-theme-v1.2.0.zip -d ~/SillyTavern/data/default-user/extensions/
 ```
 
 需要时用 `termux-setup-storage` 申请存储访问权限，用 `pkg install unzip` 安装解压程序。若下载时系统改了文件名，请相应修改命令。上面的 `-n` 会保留已存在的同名文件，适合首次安装。
@@ -63,7 +71,7 @@ unzip -n ~/storage/downloads/st-jiji-theme-v1.1.0.zip -d ~/SillyTavern/data/defa
 
 ### 头像
 
-从聊天区的魔杖菜单打开「头像」，分别点「角色」和「自己」。拖动滑块或点加减号，每步 1 像素。大小可调 16 至 160 像素，横纵偏移各为 −150 至 150 像素。向左、向上用负值。点「面板移到顶部」能露出聊天底部。
+打开「头像」后，可以在面板外滑动聊天正文。选择「角色」或「自己」，点「定位头像」可在已加载的消息里找到距离可见区域中心最近的对应头像。拖动滑块或点加减号，每步 1 像素。大小可调 16 至 160 像素，横纵偏移各为 −150 至 150 像素。向左、向上用负值。点「面板移到顶部」能露出聊天底部。
 
 默认按美化保存。开启「仅对该角色单独调整」会从本套共用值复制一份，只在这张卡使用这套美化时生效。关闭会移除这份单独设置。「还原」仅清除当前一侧的调整。只改聊天中的头像显示，不改原始图片或角色列表。
 
@@ -71,24 +79,25 @@ unzip -n ~/storage/downloads/st-jiji-theme-v1.1.0.zip -d ~/SillyTavern/data/defa
 
 ### 字体库
 
-- 「内置字体」含 10 款随包提供的网页字体。新加入霞鹜文楷、朱雀仿宋、寒蝉全圆体和抖音美好体，保留 Noto 黑体、Noto 宋体、马善政楷书、站酷快乐体、龙藏手写体和粉圆体（以繁体中文为主）。打开列表只读小样，使用时从酒馆加载对应字库。
-- 「热门在线」提供京华老宋体、汇文明朝体、寒蝉活宋体、屏显臻宋、呆萌手写体、霞鹜臻楷、寒蝉正楷体、江城圆体。它们来自 [ZeoSeven 热度榜](https://fonts.zeoseven.com/browse/hotlist/)。名单固定，实际榜单可能变化。使用前请确认网络可访问该服务。若加载失败，手动切换时会保留原字体。也可以选择内置字体。
+- 「内置字体」共 18 款。新增霞鹜漫黑、得意黑、站酷小薇体、站酷庆科黄油体、钟齐志莽行书、钟齐流江毛笔草体、芫荽、俐方体 11 号。打开列表只读小样，使用时从酒馆加载对应字库。
+- 「正文排版」可调字号（12 至 36 像素）和粗细（100 至 900），拖动时同步更新示例和聊天正文。字号和粗细分别继承全局设置。即使没有选用新字体也能调整。「还原排版」只清除当前范围的字号和粗细，保留字体选择。字重的实际效果取决于字体和浏览器，单一字重的字体常常只有常规和粗体两档。
+- 「热门在线」提供京华老宋体、汇文明朝体、寒蝉活宋体、屏显臻宋、呆萌手写体、霞鹜臻楷、寒蝉正楷体、江城圆体。它们来自 [ZeoSeven 热度榜](https://fonts.zeoseven.com/browse/hotlist/)。名单固定，实际榜单可能变化。打开列表会自动加载可见项及附近的预览。预览失败可点「重试预览」。浏览不改变聊天字体，点选字体时若加载失败会保留原字体。
 - 「本套美化」只改变当前美化。「全局默认」用于未单独设置字体的美化。本套设置优先。点「跟随全局」取消单独选择，点「清除默认」取消全局选择。两者都取消后恢复酒馆原本的字体。
 - 默认只调整聊天正文。打开「界面也使用所选字体」会同时调整主要界面文字。图标、代码块、第三方插件自有面板和独立网页可能保留自己的字体。
 - 「导入字体」可多选 TTF、OTF、WOFF、WOFF2。浏览器先验证字体，重名自动编号。可多选删除本机导入的字体，内置字体会保留。
-- 本机导入的字体文件和选择记录按账号保存在此浏览器的 IndexedDB 中。清除网站数据、换域名或换浏览器不会保留这些记录，请自行留好原始字体。内置字库为网页版本，缺少的生僻字会由系统字体补齐。
+- 本机导入的字体文件、选择记录和排版设置按账号保存在此浏览器的 IndexedDB 中。清除网站数据、换域名或换浏览器不会保留这些记录，请自行留好原始字体。内置字库为网页版本，缺少的生僻字会由系统字体补齐。
 
 ## 数据与卸载
 
 角色绑定、自动切换开关和头像调整保存在酒馆的扩展设置中。美化 JSON 由酒馆管理。插件不修改角色卡和聊天内容。第三方主题内引用的外部资源由浏览器按其 CSS 加载。
 
-内置字体及本机字体无需访问第三方字体站。仅在应用所选在线字体时（含重启或切换到设置过该字体的美化），浏览器按 [ZeoSeven FontsAPI](https://fonts.zeoseven.com/docs/fontsapi/use/) 加载样式和所需的字形分片。第三方服务能收到请求的 IP 和分片信息。插件不会上传聊天原文。仅浏览名单不会请求在线字体。
+内置字体及本机字体无需访问第三方字体站。打开「热门在线」预览或应用所选在线字体时（含重启或切换到设置过该字体的美化），浏览器按 [ZeoSeven FontsAPI](https://fonts.zeoseven.com/docs/fontsapi/use/) 加载样式和所需的字形分片。第三方服务能收到请求的 IP 和分片信息。插件不会上传聊天原文。退出在线列表后仅保留正在使用的在线字体样式。
 
 在酒馆里停用插件并刷新即可停止自动切换、头像和字体覆盖。手动安装的版本也可移除对应插件目录。已存的美化会保留。若想清理自导字体，请先在「字体库」多选删除，以免影响浏览器里其他酒馆数据。
 
 ## 字体来源与许可
 
-随包字体附带 SIL Open Font License 1.1 文本与版权信息，见 `fonts` 内各份 OFL 文件。网页版本使用 FontTools 合并、选字和转换为 WOFF2，另生成仅含示例字的小样。Noto、霞鹜文楷和朱雀仿宋取常用简繁汉字、标点和拉丁字符。界面按原作标注来源，新增四款的衍生网页版本在字体文件中使用独立的家族名称。抖音美好体网页版本移除了源文件中解析失败的 GSUB 表。在线字体按发布方的网页嵌入方式引用，未收录其文件。
+随包字体附带 SIL Open Font License 1.1 文本与版权信息，见 `fonts` 内各份 OFL 文件。网页版本使用 FontTools 合并、选字和转换为 WOFF2，另生成仅含示例字的小样。Noto、霞鹜文楷和朱雀仿宋取常用简繁汉字、标点和拉丁字符。界面按原作标注来源，本次新增字体的衍生网页版本在字体文件中使用独立的家族名称。抖音美好体网页版本移除了源文件中解析失败的 GSUB 表。在线字体按发布方的网页嵌入方式引用，未收录其文件。
 
 | 名称 | 上游来源 | 随附许可 |
 | --- | --- | --- |
@@ -101,7 +110,17 @@ unzip -n ~/storage/downloads/st-jiji-theme-v1.1.0.zip -d ~/SillyTavern/data/defa
 | 站酷快乐体 | [ZCOOL KuaiLe](https://github.com/google/fonts/tree/main/ofl/zcoolkuaile) | zcoolkuaile-OFL.txt |
 | 龙藏手写体 | [Long Cang](https://github.com/google/fonts/tree/main/ofl/longcang) | longcang-OFL.txt |
 | 粉圆体 | [Huninn](https://github.com/google/fonts/tree/main/ofl/huninn) | huninn-OFL.txt |
+| 霞鹜漫黑 · Jiji Marker Web | [LXGW Marker Gothic](https://github.com/lxgw/LxgwMarkerGothic) | marker-OFL.txt |
+| 得意黑 · Jiji Slant Web | [Smiley Sans 2.0.1](https://github.com/atelier-anchor/smiley-sans/releases/tag/v2.0.1) | smiley-OFL.txt |
+| 站酷小薇体 · Jiji Serif Web | [ZCOOL XiaoWei](https://github.com/google/fonts/tree/main/ofl/zcoolxiaowei) | xiaowei-OFL.txt |
+| 站酷庆科黄油体 · Jiji Butter Web | [ZCOOL QingKe HuangYou](https://github.com/google/fonts/tree/main/ofl/zcoolqingkehuangyou) | qingke-OFL.txt |
+| 钟齐志莽行书 · Jiji Cursive Web | [Zhi Mang Xing](https://github.com/google/fonts/tree/main/ofl/zhimangxing) | zhimang-OFL.txt |
+| 钟齐流江毛笔草体 · Jiji Brush Web | [Liu Jian Mao Cao](https://github.com/google/fonts/tree/main/ofl/liujianmaocao) | maocao-OFL.txt |
+| 芫荽 · Jiji Herb Web | [Iansui](https://github.com/google/fonts/tree/main/ofl/iansui) | iansui-OFL.txt |
+| 俐方体 11 号 · Jiji Pixel Web | [Cubic 11](https://github.com/ACh-K/Cubic-11) | cubic-OFL.txt |
 
 ## 开发验证
 
-使用 Node.js 22.7 或更新版本在插件目录运行 `node --test tests/core.test.mjs`。测试覆盖导入容错、文件名、角色切换、删除关联和头像样式。已在模拟酒馆接口的 Chromium 手机视口中检查交互流程并加载 10 款随包字体。8 款在线字体的地址与家族名已核对，网络响应和失败场景采用模拟测试，未在真实字体服务器和手机酒馆上联调。
+使用 Node.js 22.7 或更新版本在插件目录运行 `node --test tests/*.test.mjs`。测试覆盖导入容错、文件名、角色切换、删除关联、头像样式、字体文件、排版继承和预览请求复用。
+
+在模拟酒馆接口的 Chromium 手机视口中检查了触摸滑动、定位头像、长列表绑定、排版保存、18 款内置字体的加载及在线字体切换。在线预览使用从 ZeoSeven 下载的样式表和示例字形分片在本地重放，另模拟了断网和重试。实际体验会受手机浏览器、第三方主题和网络影响。

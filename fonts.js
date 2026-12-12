@@ -1,12 +1,15 @@
 export const builtins = new Map([
     ['霞鹜文楷', 'wk'], ['朱雀仿宋', 'zq'],
     ['寒蝉全圆体', 'round'], ['抖音美好体', 'douyin'],
+    ['霞鹜漫黑', 'marker'], ['得意黑', 'smiley'],
+    ['站酷小薇体', 'xiaowei'], ['站酷庆科黄油体', 'qingke'],
+    ['钟齐志莽行书', 'zhimang'], ['钟齐流江毛笔草体', 'maocao'],
+    ['芫荽 · 繁中', 'iansui'], ['俐方体 11 号 · 像素', 'cubic'],
     ['Noto 黑体', 'sans'], ['Noto 宋体', 'serif'],
     ['马善政楷书', 'mashan'], ['站酷快乐体', 'kuaile'],
     ['龙藏手写体', 'longcang'], ['粉圆体 · 繁中', 'huninn'],
 ]);
 // Font IDs and family names from the publisher's Web embed snippets.
-// Don't load a stylesheet until it is selected for the active theme.
 export const online = new Map([
     ['京华老宋体', [309,'KingHwaOldSong','老式铅印宋体']],
     ['汇文明朝体', [256,'Huiwen-mincho','复古书刊']],
@@ -18,8 +21,31 @@ export const online = new Map([
     ['江城圆体', [59,'JiangChengYuanTi','柔和圆体']],
 ]);
 
-async function loadOnline([id, family]) {
-    const sheet = document.createElement('link');
+// A preview and the active chat can share a sheet, including its in-flight load.
+const sheets = new Map();
+export function requestOnline(name) {
+    const [id, family] = online.get(name);
+    let entry = sheets.get(id);
+    if (!entry) {
+        const sheet = document.createElement('link');
+        entry = { sheet, refs:0, ready:loadOnline(sheet, id, family) };
+        sheets.set(id, entry);
+    }
+    entry.refs++;
+    let released = false;
+    const release = () => {
+        if (released) return;
+        released = true;
+        if (--entry.refs === 0) {
+            entry.sheet.remove();
+            sheets.delete(id);
+        }
+    };
+    const ready = entry.ready.then(() => ({ family, release }), e => { release(); throw e; });
+    return { ready, release };
+}
+
+async function loadOnline(sheet, id, family) {
     sheet.rel = 'stylesheet';
     sheet.referrerPolicy = 'no-referrer';
     sheet.href = 'https://fontsapi.zeoseven.com/' + id + '/main/result.css';
@@ -33,13 +59,26 @@ async function loadOnline([id, family]) {
         const timeout = new Promise((_,reject) => { timer = setTimeout(reject, 12000); });
         const faces = await Promise.race([loaded,timeout]);
         if (!faces.length) throw Error('missing web font');
-        return { family, sheet };
     } catch {
         sheet.remove();
         throw Error('在线字体加载失败，请检查网络或改用内置字体');
     } finally {
         clearTimeout(timer);
     }
+}
+export const typeFields = {
+    size: { label:'字号', min:12, max:36, step:1, initial:16 },
+    weight: { label:'粗细', min:100, max:900, step:100, initial:400 },
+};
+export function textStyle(records = [], theme) {
+    const global = records.find(o => o.theme === null);
+    const local = records.find(o => o.theme === theme);
+    const result = {};
+    for (const [key, {min, max, step}] of Object.entries(typeFields)) {
+        const n = local?.[key] ?? global?.[key];
+        if (Number.isInteger(n) && n >= min && n <= max && n % step === 0) result[key] = n;
+    }
+    return result;
 }
 export const fontURL = id => new URL('./fonts/' + id + '.woff2', import.meta.url).href;
 // Font binaries stay on this device. Each ST account gets its own database.
@@ -80,9 +119,23 @@ export class FontLibrary {
     }
     choice(theme) { return this.prefs.choices.find(x => x.theme === theme)?.name || ''; }
     current(theme) { return this.choice(theme) || this.choice(null); }
+    typography(theme) { return textStyle(this.prefs.typography, theme); }
+    async setTypography(theme, patch) {
+        const records = this.prefs.typography || [];
+        const typography = records.filter(o => o.theme !== theme);
+        if (patch) typography.push({ ...records.find(o => o.theme === theme), ...patch, theme });
+        await this.save({ ...this.prefs, typography });
+    }
     async save(prefs) {
-        await this.request('settings', true, store => store.put(prefs, 'prefs'));
+        // Range input events can arrive faster than IndexedDB commits. Put the
+        // newest preferences in memory before the next event merges its patch.
+        const previous = this.prefs;
         this.prefs = prefs;
+        try { await this.request('settings', true, store => store.put(prefs, 'prefs')); }
+        catch (error) {
+            if (this.prefs === prefs) this.prefs = previous;
+            throw error;
+        }
     }
     async choose(theme, name) {
         const choices = this.prefs.choices.filter(x => x.theme !== theme);
@@ -92,7 +145,11 @@ export class FontLibrary {
     async forgetThemes(names) {
         await this.ready;
         const choices = this.prefs.choices.filter(c => !names.has(c.theme));
-        if (choices.length !== this.prefs.choices.length) await this.save({ ...this.prefs, choices });
+        const records = this.prefs.typography || [];
+        const typography = records.filter(c => !names.has(c.theme));
+        if (choices.length !== this.prefs.choices.length || typography.length !== records.length) {
+            await this.save({ ...this.prefs, choices, typography });
+        }
     }
     async add(title, bytes) {
         if (!bytes?.byteLength) throw Error('字体文件为空');
@@ -123,9 +180,11 @@ export class FontLibrary {
         if (this.error || version !== this.version) return;
         const name = this.current(theme);
         if (name !== this.active) {
+            // Saved text size and weight also work while a remote face loads or is offline.
+            this.updateStyle(theme);
             let face = null;
             if (online.has(name) && !this.names.includes(name)) {
-                try { face = await loadOnline(online.get(name)); }
+                try { face = await requestOnline(name).ready; }
                 catch (e) { if (version !== this.version) return; throw e; }
             } else if (name) {
                 const id = !this.names.includes(name) && builtins.get(name);
@@ -133,20 +192,26 @@ export class FontLibrary {
                 if (!bytes) throw Error('未找到字体，请重新导入');
                 face = await new FontFace('JijiWardrobe' + version, bytes).load();
             }
-            if (version !== this.version) { face?.sheet?.remove(); return; }
-            if (this.face?.sheet) this.face.sheet.remove();
+            if (version !== this.version) { face?.release?.(); return; }
+            if (this.face?.release) this.face.release();
             else if (this.face) document.fonts.delete(this.face);
-            if (face && !face.sheet) document.fonts.add(face);
+            if (face && !face.release) document.fonts.add(face);
             this.active = name;
             this.face = face;
         }
-        if (!this.face) { this.style.textContent = ''; return; }
-        const family = `"${this.face.family}", sans-serif`;
+        this.updateStyle(theme);
+    }
+    updateStyle(theme) {
+        const family = this.face ? `"${this.face.family}", sans-serif` : '';
+        const { size, weight } = this.typography(theme);
         const normal = ':not([class*="fa-"],.fa,.icon,code,pre,kbd,samp,pre *,code *,[class*="icon-"])';
-        const ui = this.prefs.whole ? `html:root,body{--mainFontFamily:${family}!important}
+        const ui = family && this.prefs.whole ? `html:root,body{--mainFontFamily:${family}!important}
             body,body :is(input,textarea,select,button,label,option,.ch_name .name_text,.menu_button,.inline-drawer-header b)${normal}{font-family:${family}!important}` : '';
-        this.style.textContent = `${ui}
-            #chat#chat .mes .mes_text,#chat#chat .mes .mes_text :is(p,span,q,em,strong,b,i,a,li,blockquote,div,small,summary,h1,h2,h3,h4,h5,h6,td,th)${normal}
-            {font-family:${family}!important}`;
+        const body = '#chat#chat .mes .mes_text';
+        const font = family ? `${body},${body} :is(p,span,q,em,strong,b,i,a,li,blockquote,div,small,summary,h1,h2,h3,h4,h5,h6,td,th)${normal}
+            {font-family:${family}!important}` : '';
+        const format = (size ? `font-size:${size}px!important;` : '') + (weight ? `font-weight:${weight}!important;` : '');
+        const text = format ? `${body},${body} :is(p,q,em,span,li,blockquote,div,td):not(strong *,b *,h1 *,h2 *,h3 *,h4 *,h5 *,h6 *)${normal}{${format}}` : '';
+        this.style.textContent = ui + font + text;
     }
 }

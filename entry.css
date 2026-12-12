@@ -1,3 +1,4 @@
+#jiji-wardrobe-entry { margin-bottom:6px !important; }
 /* Match the 30px mark, vertical padding and border used in the DrawGen drawer. */
 #jiji-wardrobe-open {
     --jj-bg:#fffcf5ec; --jj-fg:#50413e; --jj-muted:#665651;
