@@ -19,7 +19,7 @@
   --pad:11px; --inset:5px;
   --paper:#fffaf2; --card:#fffefb; --ink:#453933; --muted:#75665e; --rule:#e9dfd3;
   --rust:#ac3e40; --pink:#ffe8e5; --track:#dcd5cd;
-  --mint:#117568; --rose:#ad3f62; --honey:#a15314; --lilac:#ede3fb; --lilac-ink:#735087; --lilac-label:#503666;
+  --mint:#117568; --rose:#ad3f62; --honey:#a15314; --moon-fill:#c8b5f7; --lilac-tab:#ede3fb; --lilac-ink:#735087; --lilac-label:#503666;
   --mint-paper:#e1f6ee; --rose-paper:#ffebf0; --honey-paper:#ffefdb; --lilac-paper:#f5edfc;
   --accent:var(--mint); --button-ink:#fff;
   --top:#fff1cc; --plaid:#ecaa4617; --dot:#ac825a1c; --shade:#83592f0c;
@@ -38,7 +38,7 @@
   color-scheme:dark;
   --paper:#242330; --card:#302f3f; --ink:#f8efe5; --muted:#c2baca; --rule:#474456;
   --rust:#ffb3ad; --pink:#55323f; --track:#575466;
-  --mint:#88ddca; --rose:#ffabc3; --honey:#ffc183; --lilac:#dec9f1; --lilac-ink:#e5ccf6;
+  --mint:#88ddca; --rose:#ffabc3; --honey:#ffc183; --lilac-tab:var(--lilac-paper); --lilac-ink:#e5ccf6;
   --button-ink:#252232;
   --mint-paper:#2d4344; --rose-paper:#4a3748; --honey-paper:#483c39; --lilac-paper:#463951;
   --top:#403340; --plaid:#ffc57d0c; --dot:#f2e2ff13; --shade:#120e202b;
@@ -46,10 +46,10 @@
 /* The selected tab supplies the accent even on its search and review screens. */
 .panel:has(nav .on[data-value="1"]) { --accent:var(--rose); --soft:var(--rose-paper); }
 .panel:has(nav .on[data-value="2"]) { --accent:var(--honey); --soft:var(--honey-paper); }
-/* Keep the pale lilac selection separate from the more legible text color. */
+/* Keep font selections tied to the moon fill, including when the sun is shown. */
 .panel:has(nav .on[data-value="3"]) {
   --accent:var(--lilac-ink); --soft:var(--lilac-paper);
-  --jj-selected:var(--lilac); --jj-selected-ink:var(--lilac-label);
+  --jj-selected:var(--moon-fill); --jj-selected-ink:var(--lilac-label);
 }
 .panel { display:flex; flex-direction:column; height:min(706px,92vh); height:min(706px,92dvh); padding-top:var(--inset); }
 .compact .panel { height:auto; max-height:68vh; max-height:68dvh; padding-bottom:env(safe-area-inset-bottom,0px); border-radius:24px 24px 0 0; }
@@ -78,7 +78,7 @@ h1 { font-size:20px; line-height:1.2; font-weight:700; letter-spacing:1px; margi
 }
 .headerNote { font-size:12px; color:var(--ink); text-overflow:ellipsis; overflow:hidden; white-space:nowrap; flex:1; text-align:right; }
 .headerActions { display:flex; flex:none; }
-.headerActions .mode svg { width:34px; height:34px; padding:7px; border-radius:50%; background:#f6efff; color:#65499c; fill:#c8b5f7; box-shadow:inset 0 0 0 1px #ae91e15e; }
+.headerActions .mode svg { width:34px; height:34px; padding:7px; border-radius:50%; background:#f6efff; color:#65499c; fill:var(--moon-fill); box-shadow:inset 0 0 0 1px #ae91e15e; }
 .dark .headerActions .mode svg { background:#584338; color:#ffd481; fill:#f2b548; box-shadow:inset 0 0 0 1px #ffc58752; }
 .headerActions [data-do="close"] svg { background:var(--card); padding:6px; width:34px; height:34px; border-radius:50%; box-shadow:inset 0 0 0 1px var(--rule); }
 button,input { -webkit-tap-highlight-color:transparent; font:inherit; color:inherit; margin:0; outline-offset:1px; }
@@ -96,7 +96,7 @@ nav button {
 }
 nav button[data-value="1"] { --tone:var(--rose); --tint:var(--rose-paper); flex-grow:1.14; }
 nav button[data-value="2"] { --tone:var(--honey); --tint:var(--honey-paper); flex-grow:.86; }
-nav button[data-value="3"] { --tone:var(--lilac-ink); --tint:var(--lilac-paper); }
+nav button[data-value="3"] { --tone:var(--lilac-ink); --tint:var(--lilac-tab); }
 nav svg { stroke-width:2; pointer-events:none; }
 nav .on {
   color:var(--jj-selected-ink,var(--button-ink)); font-weight:700; background:var(--jj-selected,var(--tone)); border-color:var(--tone);
@@ -230,18 +230,18 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--accent); }
 .fontList { padding-top:8px; }
 .fontList .segments button { min-height:32px; }
 .fontList .switch input:checked {
-  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--lilac-label) 42%,var(--lilac));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--lilac-label) 42%,var(--moon-fill));
 }
 .fontList .segments .on {
-  background:var(--lilac); color:var(--lilac-label);
-  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 55%,var(--lilac)),var(--shadow);
+  background:var(--moon-fill); color:var(--lilac-label);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 55%,var(--moon-fill)),var(--shadow);
 }
 /* Font samples, status text and local-file notes sit on a light row in both modes. */
 .fontList .type.active:not([data-do="pick"]),.fontList .type:has(.checked) {
   --ink:var(--lilac-label); --accent:var(--lilac-label); --muted:var(--lilac-label);
-  background:var(--lilac); color:var(--ink);
+  background:var(--moon-fill); color:var(--ink);
 }
-.fontList .type .checked { background:var(--lilac); color:var(--lilac-label); border-color:currentColor; }
+.fontList .type .checked { background:var(--moon-fill); color:var(--lilac-label); border-color:currentColor; }
 .preview,.typography { margin-top:8px; border:1px solid var(--edge); border-radius:15px; background:var(--soft); padding:5px 7px 7px; }
 .preview .line { justify-content:space-between; padding-left:3px; }
 .preview button,.preview .switch { font-size:13px; }
@@ -325,7 +325,7 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--accent); }
 }
 .catalog { display:flex; align-items:center; gap:10px; margin:2px 0 10px; border-bottom:1px solid var(--rule); }
 .catalog button { padding:0 4px; color:var(--muted); font-size:14px; line-height:1.3; font-weight:500; border-radius:0; border-bottom:2px solid transparent; }
-.catalog button.on { color:var(--accent); font-weight:700; border-color:currentColor; }
+.catalog button.on { color:var(--accent); font-weight:700; border-color:var(--moon-fill); }
 .onlineNote { display:block; margin:0 0 12px; }
 .type.noSample b { color:var(--ink); }
 .pending { font-size:12px; color:var(--muted); line-height:20px; }

@@ -383,18 +383,21 @@ def verify(browser, fallback):
     assert '得意黑' in page.locator('.fontStatus').inner_text()
     use_font('霞鹜文楷')
 
-    # The selected scope, name, sample and status keep dark ink on a pale fill.
+    # The moon fill stays the reference even after the mode button becomes a sun.
+    moon_fill = mode.locator('svg').evaluate('el => getComputedStyle(el).fill')
+    assert moon_fill == 'rgb(200, 181, 247)'
     for dark in (False, True):
-        expected = 'rgb(222, 201, 241)' if dark else 'rgb(237, 227, 251)'
+        assert panel.evaluate("el => el.classList.contains('dark')") == dark
         assert panel.evaluate('''(root, expected) => {
             const tab = getComputedStyle(root.querySelector('nav .on'));
             const rows = ['.fontList .segments .on', '.type.active'];
-            return tab.backgroundColor === expected && rows.every(selector => {
+            const catalog = getComputedStyle(root.querySelector('.catalog .on'));
+            return tab.backgroundColor === expected && catalog.borderBottomColor === expected && rows.every(selector => {
                 const row = root.querySelector(selector);
                 return getComputedStyle(row).backgroundColor === expected &&
                     [row, ...row.querySelectorAll('b,.sample,.status')].every(e => getComputedStyle(e).color === tab.color);
             });
-        }''', expected)
+        }''', moon_fill)
         tap('panelMode')
     assert not controls.first.is_checked() and not controls.last.is_checked()
     toggle(0)
