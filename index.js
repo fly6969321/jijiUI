@@ -3,7 +3,7 @@ import { regionControls, decorationRegion } from './avatar-region.js';
 import { avatarSelector, avatarLimits, clamp, keyOf } from './core.js';
 import { builtins, online, fontURL, requestOnline, typeFields } from './fonts.js';
 
-const version = '1.3.12';
+const version = '1.3.13';
 const paths = {
     palette:'M12 3a9.5 9.5 0 0 0 0 19c2.8 0 3.6-1.6 2.6-3.6-.9-1.8.2-3.4 2-3.4h1.6C25 15 22 3 12 3Zm-5.5 9v.2m3-4.3v.2m5.2-.5v.2m3 3.1v.2',
     heartCard:'M7 4h10a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3ZM9 2v4m6-4v4m-3 5c-3-4-8 1 0 6 8-5 3-10 0-6Z',
@@ -29,6 +29,14 @@ const toggle = (id, label, on) => `<label class="switch"><span>${label}</span>
     <span aria-hidden="true" class="switchState"></span></span></label>`;
 const mark = size => `<img class="jj-theme-icon" alt="" src="${esc(new URL('./icon.png?v='+version, import.meta.url).href)}" width="${size}" height="${size}" draggable="false">`;
 const tabs = [['美化库','palette'],['角色绑定','heartCard'],['头像','portrait'],['字体库','letters']];
+
+// Only the label changes. Bindings still use the original filename.
+function cardLabel({ name, avatar }) {
+    const title = String(name ?? '').trim();
+    if (!title) return avatar;
+    const extension = avatar.match(/\.[a-z0-9]+$/i)?.[0];
+    return !extension || keyOf(title).endsWith(keyOf(extension)) ? title : title + extension;
+}
 
 // Keep the same decorative sticker when a theme is filtered or moves to the top.
 function themeSticker(name) {
@@ -245,7 +253,8 @@ class Panel {
     rows() {
         const q = keyOf(this.query.trim());
         if (this.tab === 1) {
-            const sorted = Object.values(context().characters).filter(c => c?.avatar && c.avatar !== 'none' && keyOf(c.name+' '+c.avatar).includes(q));
+            const sorted = Object.values(context().characters).filter(c => c?.avatar && c.avatar !== 'none'
+                && (!q || keyOf(cardLabel(c)+' '+c.avatar).includes(q)));
             const current = card()?.avatar;
             const links = new Set(this.app.state.links.map(l => l.avatar));
             const rank = c => c.avatar === current ? 2 : Number(links.has(c.avatar));
@@ -336,8 +345,8 @@ class Panel {
         const link = this.app.link(c.avatar);
         const url = context().getThumbnailUrl('avatar', c.avatar);
         return btn('card',`<img loading="lazy" alt="" src="${esc(url)}">
-            <span class="info"><b>${esc(c.name)}${current ? '<em>当前</em>' : ''}</b>
-            <small>${esc(link || c.avatar)}</small></span><span class="status">${link ? '改绑' : '绑定'}${icon('arrow',14)}</span>`,'row '+(current?'active':''),data(c.avatar));
+            <span class="info"><b title="${esc(c.avatar)}">${esc(cardLabel(c))}${current ? '<em>当前</em>' : ''}</b>
+            ${link ? `<small>${esc(link)}</small>` : ''}</span><span class="status">${link ? '改绑' : '绑定'}${icon('arrow',14)}</span>`,'row '+(current?'active':''),data(c.avatar));
     }
     chooseCard(avatar) {
         const c = Object.values(context().characters).find(x => x?.avatar === avatar);

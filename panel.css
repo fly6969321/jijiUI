@@ -132,6 +132,7 @@ nav .on {
 .row { box-shadow:var(--shadow); width:100%; min-height:48px; background:var(--card); border:1px solid var(--rule); padding:3px 10px; text-align:left; gap:10px; margin-bottom:5px; border-radius:15px; white-space:normal; }
 /* Fit two lines in a normal card and let longer names or notes grow naturally. */
 .rows .info b { line-height:1.3; }
+.rows :is(.themeRow,[data-do="pick"],[data-do="card"]) .info b { font-size:14px; }
 .rows .info small { line-height:1.35; margin-top:1px; }
 .row.active:not([data-do="pick"]),.row:has(.checked) {
   --mark:var(--row-mark,var(--accent));

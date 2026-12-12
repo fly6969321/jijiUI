@@ -113,7 +113,9 @@ def check_compact_rows(page):
     # These fixtures have one or two lines. Longer names must still be able to grow.
     assert page.locator('.rows .row').evaluate_all("""rows => rows.length && rows.every(row => {
         const preview = row.querySelector('[data-do="preview"]');
+        const title = getComputedStyle(row.querySelector('.info b'));
         return row.offsetHeight === 48 && getComputedStyle(row).marginBottom === '5px'
+            && title.fontWeight === '600' && title.fontSize === (row.dataset.do === 'bind' ? '15px' : '14px')
             && row.scrollHeight <= row.clientHeight && row.scrollWidth <= row.clientWidth
             && (!preview || preview.offsetHeight === row.clientHeight);
     })""")
@@ -229,10 +231,21 @@ def verify(browser, fallback):
     check_mode(True)
     tap('panelMode')
     check_mode(False)
+    page.evaluate("""() => SillyTavern.getContext().characters.push(
+        {name:'小梨', avatar:'pear_02.webp'}, {name:'月月.PNG', avatar:'moon.png'},
+        {name:'夏日', avatar:'summer'}, {name:'', avatar:'rain.png'}
+    )""")
     tap('tab', 1)
     check_switch_palette(page)
     check_margins()
     check_compact_rows(page)
+    assert page.locator('.rows .info b').all_text_contents() == [
+        'Spring.png', '小梨.webp', '月月.PNG', '夏日', 'rain.png']
+    assert page.locator('.rows .info small').count() == 0
+    for query in ['小梨', '小梨.webp', 'pear_02.webp']:
+        page.locator('#query').fill(query)
+        assert page.locator('.rows .row').get_attribute('data-value') == 'pear_02.webp'
+    page.evaluate('() => SillyTavern.getContext().characters.splice(1)')
     page.locator('#query').fill('spring')
     tap('card', 'spring.png')
     check_compact_rows(page)
@@ -243,6 +256,7 @@ def verify(browser, fallback):
     assert page.locator('.rows .row').count() == 1
     tap('bind', '春日 · Azure')
     assert page.locator('#query').input_value() == 'spring'
+    assert page.locator('.rows .info b').inner_text() == 'Spring.png'
     assert page.locator('.rows .info small').inner_text() == '春日 · Azure'
     tap('card', 'spring.png')
     assert search.input_value() == ''
