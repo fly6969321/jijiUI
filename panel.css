@@ -174,7 +174,7 @@ footer button { flex-shrink:0; }
 .switchState::after { content:'关'; }
 .dark .switch input:not(:checked) { background:#686577; }
 .switch input:checked { background:var(--jj-selected,var(--accent)); }
-.switch input:checked::after { background:var(--jj-selected-ink,var(--button-ink)); transform:translateX(14px); }
+.switch input:checked::after { background:var(--control-knob,var(--button-ink)); transform:translateX(14px); }
 .switch input:checked + .switchState::after { content:'开'; color:var(--accent); }
 .segments { box-shadow:inset 0 0 0 1px var(--edge); background:var(--soft); border-radius:13px; padding:4px; gap:4px; }
 .segments button { flex:1; color:var(--muted); padding:0 6px; min-height:36px; border-radius:10px; }
@@ -204,18 +204,19 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--accent); }
 .step { min-height:36px; width:36px; padding:0; flex-shrink:0; border:5px solid transparent; border-radius:13px; background-clip:padding-box; box-shadow:inset 0 0 0 1px var(--edge); }
 .step svg { width:15px; height:15px; stroke-width:1.5; }
 .slider input {
+  --fill:var(--jj-selected,var(--accent));
   -webkit-appearance:none; appearance:none; width:0; flex:1; height:40px;
   padding:0; border:0; cursor:pointer; touch-action:none;
-  background:linear-gradient(to right,var(--accent) var(--progress,0%),var(--track) var(--progress,0%))
+  background:linear-gradient(to right,var(--fill) var(--progress,0%),var(--track) var(--progress,0%))
     center / calc(100% - 12px) 3px no-repeat;
 }
 .slider input::-webkit-slider-thumb {
   -webkit-appearance:none; appearance:none; box-sizing:border-box;
-  width:12px; height:12px; border-radius:50%; background:var(--card); border:3px solid var(--accent); box-shadow:0 1px 2px #20132524;
+  width:12px; height:12px; border-radius:50%; background:var(--control-knob,var(--card)); border:3px solid var(--fill); box-shadow:0 1px 2px #20132524;
 }
 .slider input::-moz-range-track { background:transparent; }
 .slider input::-moz-range-thumb {
-  box-sizing:border-box; width:12px; height:12px; border-radius:50%; background:var(--card); border:3px solid var(--accent); box-shadow:0 1px 2px #20132524;
+  box-sizing:border-box; width:12px; height:12px; border-radius:50%; background:var(--control-knob,var(--card)); border:3px solid var(--fill); box-shadow:0 1px 2px #20132524;
 }
 .tune > small { display:block; padding:6px 3px 1px; }
 .warning { color:var(--rust); }
@@ -224,11 +225,8 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--accent); }
 .fontMode header { padding-block:4px 2px; }
 .fontMode nav { padding-top:4px; }
 .fontMode nav button { min-height:39px; }
-.fontList { padding-top:8px; }
+.fontList { padding-top:8px; --control-knob:white; --track:var(--soft); }
 .fontList .segments button { min-height:32px; }
-.fontList .switch input:checked {
-  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--lilac-label) 42%,var(--moon-fill));
-}
 .fontList .segments .on {
   background:var(--moon-fill); color:var(--lilac-label);
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 55%,var(--moon-fill)),var(--shadow);
@@ -320,22 +318,28 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--accent); }
   .compact .jj-theme-icon { width:34px; height:34px; flex-basis:34px; }
   .headerNote button { padding:0; font-size:12px; }
 }
-/* Keep catalog tabs and local font actions on the same touch row. */
-.catalog { display:flex; align-items:center; gap:7px; margin:2px 0 10px; border-bottom:1px solid var(--rule); scroll-margin-top:4px; }
-.catalog > button { padding:0 3px; color:var(--muted); font-size:14px; line-height:1.3; font-weight:500; border-radius:0; border-bottom:2px solid transparent; }
-.catalog > button.on { color:var(--accent); font-weight:700; border-color:var(--moon-fill); }
-.fontActions { display:flex; align-items:center; margin-left:auto; gap:4px; }
-.fontActions button { font-size:13px; min-height:44px; padding:0 3px; gap:3px; }
-@media(max-width:384px) {
-  .catalog > button { font-size:13px; }
+/* Keep the two categories fixed when the local multi-select action is hidden. */
+.catalog {
+  display:flex; align-items:center; margin:9px 0 5px; padding:0 3px; scroll-margin-top:4px;
+  background:var(--soft); box-shadow:inset 0 0 0 1px var(--edge); border-radius:13px;
 }
-@media(max-width:355px) {
-  .catalog { gap:5px; }
-  .catalog > button { padding-inline:1px; }
-  .fontActions button { padding-inline:2px; }
+.catalog button {
+  min-height:44px; padding:0; gap:4px; color:var(--accent); font-size:13px; font-weight:600; line-height:1.3;
 }
-@media(max-width:340px) {
-  .catalog > button { font-size:12px; word-spacing:-1px; }
+.catalog > button { flex:1; position:relative; }
+.catalog .count {
+  min-width:20px; padding:0 3px; line-height:17px; font-size:11px; font-variant-numeric:tabular-nums;
+  background:var(--card); border-radius:9px;
+}
+.catalog > button.on::after {
+  content:''; position:absolute; bottom:4px; width:44%; height:3px; border-radius:3px; background:var(--moon-fill);
+}
+.fontActions { display:flex; align-items:center; flex:1.52; }
+.fontActions::before { content:''; width:1px; height:18px; background:var(--edge); }
+.fontActions button { flex:1 0 auto; }
+@media(max-width:354px) {
+  .catalog button { font-size:12px; gap:3px; }
+  .catalog .count { min-width:17px; padding:0 2px; font-size:10px; }
   .fontActions svg { width:14px; height:14px; }
 }
 @media(max-width:319px) { .fontActions svg { display:none; } }

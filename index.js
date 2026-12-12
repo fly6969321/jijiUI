@@ -3,7 +3,7 @@ import { regionControls, decorationRegion } from './avatar-region.js';
 import { avatarSelector, avatarLimits, clamp, keyOf } from './core.js';
 import { builtins, online, fontURL, requestOnline, typeFields } from './fonts.js';
 
-const version = '1.3.5';
+const version = '1.3.6';
 const paths = {
     palette:'M12 3a9.5 9.5 0 0 0 0 19c2.8 0 3.6-1.6 2.6-3.6-.9-1.8.2-3.4 2-3.4h1.6C25 15 22 3 12 3Zm-5.5 9v.2m3-4.3v.2m5.2-.5v.2m3 3.1v.2',
     heartCard:'M7 4h10a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3ZM9 2v4m6-4v4m-3 5c-3-4-8 1 0 6 8-5 3-10 0-6Z',
@@ -550,10 +550,15 @@ class Panel {
                 `<span class="info"><b title="${esc(name)}">${esc(name)}</b>${sub}</span>${this.multi ? '' : `<span class="status">${checked ? icon('tick',15)+(inherited ? '默认' : '已选') : '使用'}</span>`}`,
                 'row type '+(checked ? 'active ' : '')+(family || remote ? '' : 'noSample'),data(name));
         };
-        const remote = this.online && !this.multi;
+        const remote = Boolean(this.online) && !this.multi;
+        const category = (id, label, count) => {
+            const selected = id === Number(remote);
+            return btn('catalog',`${label} <span class="count">${count}</span>`,selected?'on':'',
+                data(id)+` aria-pressed="${selected}"`);
+        };
         const switcher = `<div class="catalog">
-            ${btn('catalog','内置字体 · '+builtins.size,remote?'':'on',data(0))}
-            ${btn('catalog','热门在线 · '+online.size,remote?'on':'',data(1))}
+            ${category(0,'内置字体',builtins.size)}
+            ${category(1,'热门在线',online.size)}
             <div class="fontActions">
                 ${btn('fontImport',icon('up',16)+'导入字体','plain','title="TTF · OTF · WOFF · WOFF2"')}
                 ${f.names.length && !remote ? btn('multi',icon('select',16)+'多选','plain') : ''}

@@ -81,13 +81,14 @@ def check_switch_palette(page):
         // Pale fills need legible ink on the white cards, not pastel text.
         const heading = panel.querySelector('.typography .line b');
         const accent = heading ? getComputedStyle(heading).color : tab.backgroundColor;
+        const knob = heading ? 'rgb(255, 255, 255)' : tab.color;
         const switches = [...panel.querySelectorAll('input[role="switch"]')];
         return switches.length > 0 && switches.every(input => {
             const label = getComputedStyle(input.nextElementSibling, '::after');
             const track = getComputedStyle(input).backgroundColor;
             const thumb = getComputedStyle(input, '::after').backgroundColor;
             return input.checked
-                ? track === tab.backgroundColor && label.color === accent && thumb === tab.color
+                ? track === tab.backgroundColor && label.color === accent && thumb === knob
                 : track !== tab.backgroundColor && label.color !== accent;
         });
     }""")
@@ -391,8 +392,10 @@ def verify(browser, fallback):
         assert panel.evaluate('''(root, expected) => {
             const tab = getComputedStyle(root.querySelector('nav .on'));
             const rows = ['.fontList .segments .on', '.type.active'];
-            const catalog = getComputedStyle(root.querySelector('.catalog .on'));
-            return tab.backgroundColor === expected && catalog.borderBottomColor === expected && rows.every(selector => {
+            const marker = getComputedStyle(root.querySelector('.catalog .on'), '::after');
+            const sliders = [...root.querySelectorAll('.typography input[type="range"]')];
+            if (sliders.length !== 2 || !sliders.every(el => getComputedStyle(el).backgroundImage.includes(expected))) return false;
+            return tab.backgroundColor === expected && marker.backgroundColor === expected && rows.every(selector => {
                 const row = root.querySelector(selector);
                 return getComputedStyle(row).backgroundColor === expected &&
                     [row, ...row.querySelectorAll('b,.sample,.status')].every(e => getComputedStyle(e).color === tab.color);
@@ -427,6 +430,7 @@ def verify(browser, fallback):
     tap('scope', 0)
     toggle(0)
     assert controls.first.is_checked() and controls.last.is_checked()
+    check_switch_palette(page)
     assert 'JijiWardrobe' not in family('#chat .mes_text p')
     assert all(family(selector) == name for selector, name in original_ui.items())
     toggle(0)
@@ -452,24 +456,36 @@ def verify(browser, fallback):
     chooser.value.set_files([ROOT / 'fonts/wk-sample.woff2', ROOT / 'fonts/round-sample.woff2'])
     page.get_by_text('已导入 2 款字体').wait_for()
     tap('back')
-    for width, height in [(320, 568), (341, 680), (356, 780), (375, 752), (385, 804), (760, 360), (390, 844)]:
+    bar = page.locator('.catalog')
+    assert bar.locator('button').all_text_contents() == ['内置字体 18', '热门在线 8', '导入字体', '多选']
+    assert bar.locator('[aria-pressed="true"]').get_attribute('data-value') == '0'
+    for width, height in [(320, 568), (354, 680), (355, 780), (361, 780), (375, 752), (760, 360), (390, 844)]:
         page.set_viewport_size({'width': width, 'height': height})
-        bar = page.locator('.catalog')
         bar.evaluate("el => el.scrollIntoView({block:'start'})")
-        assert bar.locator('button').all_text_contents() == ['内置字体 · 18', '热门在线 · 8', '导入字体', '多选']
         assert bar.evaluate('''el => {
             const bounds = el.getBoundingClientRect();
+            const first = getComputedStyle(el.querySelector('button'));
             let prev = bounds.left;
             return [...el.querySelectorAll('button')].every(button => {
                 const r = button.getBoundingClientRect();
+                const style = getComputedStyle(button);
                 const fits = r.left >= prev && r.right <= bounds.right + 0.5
-                    && r.top >= bounds.top && r.bottom <= bounds.bottom && r.height >= 42
+                    && r.top === bounds.top && r.bottom === bounds.bottom && r.height >= 44
+                    && style.color === first.color && style.fontWeight === first.fontWeight
+                    && style.fontSize === first.fontSize && style.lineHeight === first.lineHeight
                     && button.scrollWidth <= button.clientWidth;
                 prev = r.right;
                 return fits;
             });
         }'''), width
+    # Hiding multi-select on the online tab must not shift the category buttons.
+    def tab_positions():
+        return bar.locator('[data-do="catalog"]').evaluate_all(
+            'items => items.map(el => [el.offsetLeft, el.offsetWidth])')
+    positions = tab_positions()
     tap('catalog', 1)
+    assert bar.locator('[aria-pressed="true"]').get_attribute('data-value') == '1'
+    assert tab_positions() == positions
     assert page.locator('.fontActions button').all_text_contents() == ['导入字体']
     tap('catalog', 0)
     tap('multi')
