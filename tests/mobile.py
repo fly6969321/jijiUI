@@ -81,7 +81,8 @@ def check_switch_palette(page):
         const tab = getComputedStyle(panel.querySelector('nav .on'));
         const heading = panel.querySelector('.typography .line b');
         const activeFill = heading ? fontControlFill : tab.backgroundColor;
-        const accent = heading ? getComputedStyle(heading).color : tab.backgroundColor;
+        // The state label keeps the stronger text color, independently of the track.
+        const accent = getComputedStyle(heading || panel.querySelector('.search svg, .tune output')).color;
         const knob = heading ? 'rgb(255, 255, 255)' : tab.color;
         const switches = [...panel.querySelectorAll('input[role="switch"]')];
         return switches.length > 0 && switches.every(input => {
@@ -106,6 +107,28 @@ def check_sliders(page):
     assert page.locator('.step').evaluate_all("""items => items.length && items.every(el =>
         el.offsetWidth >= 36 && el.offsetHeight >= 36 && el.querySelector('svg').getBoundingClientRect().width <= 15
     )""")
+
+
+def check_day_palette(page):
+    # Use an active character so the badge and the current-card edge are both visible.
+    for tab, fill, edge, ink, selector in [
+        (0, 'rgb(76, 163, 148)', 'rgb(40, 132, 118)', 'rgb(17, 117, 104)', '[data-do="import"]'),
+        (1, 'rgb(224, 109, 142)', 'rgb(190, 78, 112)', 'rgb(173, 63, 98)', '.info em'),
+    ]:
+        page.locator(f'nav [data-value="{tab}"]').tap()
+        for item in ['nav .on', selector]:
+            assert page.locator(item).evaluate('el => getComputedStyle(el).backgroundColor') == fill
+        assert page.locator('.rows .row.active').evaluate("""(row,[edge, ink]) =>
+            getComputedStyle(row).boxShadow.includes(edge) &&
+            getComputedStyle(row.querySelector('b')).color === ink
+        """, [edge, ink])
+    check_switch_palette(page)
+    page.locator('nav [data-value="2"]').tap()
+    orange = 'rgb(211, 128, 72)'
+    assert page.locator('nav .on').evaluate('el => getComputedStyle(el).backgroundColor') == orange
+    assert page.locator('.tune .slider input').evaluate_all("""(items, fill) =>
+        items.length === 3 && items.every(el => getComputedStyle(el).backgroundImage.includes(fill))
+    """, orange)
 
 
 def verify(browser, fallback):
@@ -729,7 +752,7 @@ def verify_ornaments(browser):
 
     page.goto('http://localhost/')
     page.locator('#jiji-wardrobe-open').tap()
-    tap('tab',2)
+    check_day_palette(page)
     tap('target','frame')
     photo = page.locator('.avatar img').bounding_box()
     badge = page.locator('.mesIDDisplay').bounding_box()

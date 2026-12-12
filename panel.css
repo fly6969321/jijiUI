@@ -22,7 +22,7 @@
   --mint:#117568; --rose:#ad3f62; --honey:#a15314; --moon-stroke:#65499c;
   --lilac-selected:#c8b5f5; --lilac-idle:#ede3fb; --lilac-ink:#735087; --lilac-label:#503666;
   --mint-paper:#e1f6ee; --rose-paper:#ffebf0; --honey-paper:#ffefdb; --lilac-paper:#f5edfc;
-  --accent:var(--mint); --control-fill:var(--accent); --button-ink:#fff;
+  --accent:var(--mint); --control-fill:var(--active-fill,var(--accent)); --button-ink:#fff;
   --top:#fff1cc; --plaid:#ecaa4617; --dot:#ac825a1c; --shade:#83592f0c;
   --soft:var(--mint-paper);
   --edge:color-mix(in srgb,var(--accent) 27%,var(--rule));
@@ -50,6 +50,11 @@
 .panel:has(nav .on[data-value="3"]) {
   --accent:var(--lilac-ink); --soft:var(--lilac-paper);
 }
+/* Day palette: three steps lighter for fills, one for selected row edges.
+   Labels and idle tabs keep their original, darker accent. */
+.panel:not(.dark):has(nav .on[data-value="0"]) { --active-fill:#4ca394; --row-mark:#288476; }
+.panel:not(.dark):has(nav .on[data-value="1"]) { --active-fill:#e06d8e; --row-mark:#be4e70; }
+.panel:not(.dark):has(nav .on[data-value="2"]) { --active-fill:#d38048; }
 .panel { display:flex; flex-direction:column; height:min(706px,92vh); height:min(706px,92dvh); padding-top:var(--inset); }
 .compact .panel { height:auto; max-height:68vh; max-height:68dvh; padding-bottom:env(safe-area-inset-bottom,0px); border-radius:24px 24px 0 0; }
 header,nav,.line,.tools,footer,.tip,.switch,.segments,.slider { display:flex; align-items:center; gap:10px; flex-shrink:0; }
@@ -101,8 +106,9 @@ nav button[data-value="3"] {
 }
 nav svg { stroke-width:2; pointer-events:none; }
 nav .on {
-  color:var(--jj-selected-ink,var(--button-ink)); font-weight:700; background:var(--jj-selected,var(--tone)); border-color:var(--tone);
-  box-shadow:inset 0 1px 0 #ffffff24,0 2px 0 color-mix(in srgb,var(--tone) 36%,var(--rule));
+  --selected-tone:var(--active-fill,var(--tone));
+  color:var(--jj-selected-ink,var(--button-ink)); font-weight:700; background:var(--jj-selected,var(--selected-tone)); border-color:var(--selected-tone);
+  box-shadow:inset 0 1px 0 #ffffff24,0 2px 0 color-mix(in srgb,var(--selected-tone) 36%,var(--rule));
 }
 .screen { display:flex; flex-direction:column; min-height:0; flex:1 1 auto; }
 .tools { padding:14px var(--pad) 9px; gap:8px; }
@@ -120,13 +126,15 @@ nav .on {
 .square { width:42px; padding:0; flex-shrink:0; }
 .soft,.step { background:var(--soft); color:var(--accent); }
 .soft,.danger,.primary { box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 19%,transparent),var(--shadow); }
-.primary,.tools [data-do="import"] { color:var(--button-ink); background:var(--accent); }
+.primary { color:var(--button-ink); background:var(--accent); }
+.tools [data-do="import"] { color:var(--button-ink); background:var(--control-fill); }
 .danger { color:var(--rust); background:var(--pink); }
 .row { box-shadow:var(--shadow); width:100%; min-height:65px; background:var(--card); border:1px solid var(--rule); padding:11px 10px; text-align:left; gap:10px; margin-bottom:8px; border-radius:15px; white-space:normal; }
 .row.active:not([data-do="pick"]),.row:has(.checked) {
+  --mark:var(--row-mark,var(--accent));
   background:linear-gradient(105deg,var(--soft),color-mix(in srgb,var(--soft) 65%,var(--card)));
-  border-color:color-mix(in srgb,var(--accent) 64%,var(--rule));
-  box-shadow:inset 3px 0 var(--accent),var(--shadow);
+  border-color:color-mix(in srgb,var(--mark) 64%,var(--rule));
+  box-shadow:inset 3px 0 var(--mark),var(--shadow);
 }
 .row.active b,.row.active > svg { color:var(--accent); }
 /* Hide the optional artwork first on small screens. */
@@ -154,7 +162,7 @@ nav .on {
 .themeRow .status::after { content:''; position:absolute; inset:0; border-radius:15px; }
 .info { display:flex; flex-direction:column; flex:1; justify-content:center; word-break:break-word; }
 .info b { display:block; font-size:15px; font-weight:600; overflow-wrap:anywhere; }
-.info em { color:var(--button-ink); background:var(--accent); border-radius:6px; padding:1px 5px; font-size:11px; font-style:normal; margin-left:7px; }
+.info em { color:var(--button-ink); background:var(--control-fill); border-radius:6px; padding:1px 5px; font-size:11px; font-style:normal; margin-left:7px; }
 small,.subtitle,.caption { color:var(--muted); font-size:12px; font-weight:400; line-height:1.55; overflow-wrap:anywhere; }
 .info small { margin-top:2px; }
 .status { display:flex; align-items:center; color:var(--accent); font-size:13px; gap:3px; flex-shrink:0; padding:5px 2px; }
