@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareFiles, avatarCSS, transition, removeReferences, availableName } from '../core.js';
+import { prepareFiles, avatarCSS, avatarLimits, transition, removeReferences, availableName } from '../core.js';
 
 const snapshot = { name:'', custom_css:'old{}', main_text_color:'rgba(0,0,0,1)', font_scale:1, avatar_style:0 };
 const file = (name,text) => ({ name, text:async()=>text });
@@ -53,6 +53,20 @@ test('头像移动不改宽高，独立控制两侧，排除系统消息',()=>{
     assert.match(css,/translate:-20px 14px/);
     assert.match(css,/:not\(\[is_system="true"\]\)/);
     assert.equal(avatarCSS(null).trim(),'');
+});
+test('横幅头像范围覆盖真实宽度，保留小数像素，每步只调整一个像素',()=>{
+    assert.deepEqual(avatarLimits(50).size, [16,160]);
+    for (const width of [159.5, 160, 337, 337.75, 722]) {
+        const initial = Math.round(width);
+        const base = { bot:{width, dx:0, dy:0, matrix:'', image:true} };
+        assert.ok(avatarLimits(width).size[1] > initial);
+        assert.equal(avatarCSS({bot:{size:initial}},base),'');
+        for (const step of [-1,1]) {
+            const css = avatarCSS({bot:{size:initial+step}},base);
+            const ratio = Number(css.match(/scale\(([^)]+)\)/)[1]);
+            assert.ok(Math.abs(width * ratio - (width+step)) < 0.00001);
+        }
+    }
 });
 test('连续进两张绑定卡，回到原美化。手动切换优先',()=>{
     const available = new Set(['默认','春','夏','秋']);

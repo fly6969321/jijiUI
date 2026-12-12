@@ -1,6 +1,5 @@
 // Pure helpers. Nothing in this file reads or mutates the SillyTavern DOM.
 export const SIDES = ['bot', 'user'];
-export const LIMITS = { size: [16, 160], x: [-150, 150], y: [-150, 150] };
 export const keyOf = name => String(name).normalize('NFC').toLowerCase();
 const utf8 = new TextEncoder();
 const invalid = /[\x00-\x1f\x7f-\x9f<>:"/\\|?*]/g;
@@ -107,8 +106,14 @@ export async function prepareFiles(files, snapshot, names) {
     return { rows, skipped };
 }
 
-export function clamp(field, n) {
-    const [min, max] = LIMITS[field];
+// Banner themes may already start well above 160px. Keep the original
+// fine-grained range for small portraits and room to enlarge wide ones.
+export function avatarLimits(width) {
+    const pixels = Math.max(1, Math.round(width));
+    return { size:[Math.min(16, pixels), Math.max(160, Math.ceil(pixels * 1.5))], x:[-150, 150], y:[-150, 150] };
+}
+
+export function clamp([min, max], n) {
     return Math.max(min, Math.min(max, Math.round(Number(n) || 0)));
 }
 
@@ -121,7 +126,8 @@ export function avatarCSS(profile, bases = {}) {
         if (!item) return '';
         const face = avatarSelector(side).replace('#chat', '#chat#chat');
         const base = bases[side];
-        const x = clamp('x', item.x), y = clamp('y', item.y);
+        const limits = avatarLimits(base?.width ?? 0);
+        const x = clamp(limits.x, item.x), y = clamp(limits.y, item.y);
         const rules = [];
         // A theme may already use translate to center the avatar. Keep it intact.
         let move = '';
@@ -131,7 +137,10 @@ export function avatarCSS(profile, bases = {}) {
         }
         // Compose the scale AFTER the original transform. This leaves the theme's
         // translation, layout width, frame, message column and text wrapping alone.
-        const ratio = item.size != null && base?.width ? clamp('size', item.size) / base.width : 1;
+        // Retain fractional layout pixels so the first step is exactly 1px
+        // and returning to the displayed starting width removes the transform.
+        const delta = item.size != null && base?.width ? clamp(limits.size, item.size) - Math.round(base.width) : 0;
+        const ratio = delta ? (base.width + delta) / base.width : 1;
         const scale = Math.abs(ratio - 1) > 0.00001;
         if (move && (!scale || base.image)) {
             rules.push(`${face}{transform:${move}${base.faceMatrix}!important;transition:none!important}`);

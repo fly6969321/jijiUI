@@ -18,7 +18,7 @@
   pointer-events:auto; outline:none;
   --paper:#fafaf6; --ink:#203c36; --muted:#64756e; --rule:#dfe5de; --green:#1d6756;
   --soft:#e8f1eb; --card:#fff; --rust:#a43b36; --pink:#fcebe7;
-  --pad:18px;
+  --pad:11px;
   color-scheme:light; color:var(--ink); padding:0; border:0; border-radius:24px;
   background:var(--paper); width:min(448px, 100vw - 24px); max-width:100vw;
   max-height:96vh; max-height:96dvh; overflow:hidden;
@@ -29,7 +29,7 @@
 .panel { display:flex; flex-direction:column; height:min(706px,92vh); height:min(706px,92dvh); padding-top:5px; }
 .compact .panel { height:auto; max-height:68vh; max-height:68dvh; padding-bottom:env(safe-area-inset-bottom,0px); border-radius:24px 24px 0 0; }
 header,nav,.line,.tools,footer,.tip,.switch,.segments,.slider { display:flex; align-items:center; gap:10px; flex-shrink:0; }
-header { padding:8px 11px 6px var(--pad); gap:8px; }
+header { padding:8px 6px 6px var(--pad); gap:8px; }
 .jj-theme-icon { display:block; width:42px; height:42px; flex:0 0 42px; object-fit:contain; }
 .brand { flex:none; display:flex; flex-direction:column; gap:2px; }
 h1 { font-size:20px; line-height:1.2; font-weight:700; letter-spacing:1px; margin:0; white-space:nowrap; }
@@ -62,10 +62,10 @@ nav .on { color:var(--green); font-weight:700; background:var(--soft); border-co
 .soft,.step { background:var(--soft); color:var(--green); }
 .primary { color:var(--paper); background:var(--green); }
 .danger { color:var(--rust); background:var(--pink); }
-.row { width:100%; min-height:65px; background:var(--card); border:1px solid var(--rule); padding:11px 12px; text-align:left; gap:12px; margin-bottom:8px; border-radius:15px; white-space:normal; }
+.row { width:100%; min-height:65px; background:var(--card); border:1px solid var(--rule); padding:11px 10px; text-align:left; gap:10px; margin-bottom:8px; border-radius:15px; white-space:normal; }
 .row.active { background:var(--soft); border-color:color-mix(in srgb,var(--green) 48%,transparent); }
 .row img { width:38px; height:38px; aspect-ratio:1; object-fit:cover; border-radius:11px; overflow:hidden; flex-shrink:0; }
-.rows .themeRow { display:flex; align-items:center; position:relative; padding:9px 6px 9px 14px; gap:0; }
+.rows .themeRow { display:flex; align-items:center; position:relative; padding:9px 4px 9px 10px; gap:0; }
 .themeRow .info { padding-right:5px; }
 .themeRow .plain { position:relative; z-index:1; align-self:stretch; color:var(--muted); font-size:13px; font-weight:500; width:48px; flex:none; }
 .themeRow .status { min-width:52px; padding-inline:8px; }
@@ -102,7 +102,7 @@ footer.importBar { margin:0 var(--pad); padding:0 0 2px; min-height:47px; }
 .segments { background:var(--soft); border-radius:13px; padding:4px; gap:4px; }
 .segments button { flex:1; color:var(--muted); padding:0 6px; min-height:36px; border-radius:10px; }
 .segments .on { background:var(--card); color:var(--green); box-shadow:0 1px 4px #192d2114; }
-.tune,.fontList { padding-top:13px; }
+.tune { padding-top:13px; }
 .tune .line { margin-bottom:5px; gap:10px; }
 .tune .plain { font-size:13px; }
 .slider { gap:9px; min-height:51px; }
@@ -112,11 +112,20 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--green); }
 .slider input { width:0; flex:1; accent-color:var(--green); height:40px; cursor:pointer; touch-action:none; }
 .tune > small { display:block; padding:4px 0; }
 .warning { color:var(--rust); }
-.preview { margin-top:12px; border-radius:15px; background:var(--soft); padding:3px 13px 1px; }
-.preview .line { justify-content:space-between; }
+/* Keep the real chat visible and scrollable above the font controls. */
+.fontMode .panel { max-height:65vh; max-height:65dvh; }
+.fontMode header { padding-block:4px 2px; }
+.fontMode nav { padding-top:4px; }
+.fontMode nav button { min-height:39px; }
+.fontList { padding-top:8px; }
+.fontList .segments button { min-height:32px; }
+.preview,.typography { margin-top:8px; border:1px solid var(--rule); border-radius:15px; background:var(--soft); padding:5px 7px 7px; }
+.preview .line { justify-content:space-between; padding-left:3px; }
 .preview button,.preview .switch { font-size:13px; }
-.fontStatus { display:block; padding:7px 0 3px; }
-.preview .switch + .switch,.preview .line + .switch { border-top:1px solid var(--rule); }
+.fontStatus { display:block; padding:0 3px 4px; }
+.preview .switch,.typography .slider { background:var(--card); border:1px solid var(--rule); border-radius:11px; }
+.preview .switch { min-height:40px; padding:3px 10px; }
+.preview .switch + .switch,.typography .slider + .slider { margin-top:5px; }
 .sample { font-weight:400; font-size:20px; margin-top:3px; }
 .row.type { padding-block:7px; min-height:62px; line-height:1.25; }
 .type b { color:var(--muted); font-size:12px; }
@@ -134,7 +143,7 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--green); }
   .panel { width:100%; border-radius:24px 24px 0 0; height:min(750px,88vh); height:min(750px,88dvh); padding-bottom:env(safe-area-inset-bottom,0px); }
 }
 @media(max-width:360px) {
-  .panel { --pad:12px; }
+  .panel { --pad:8px; }
   header { gap:5px; }
   nav { gap:5px; }
   nav button { font-size:13px; }
@@ -180,20 +189,19 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--green); }
 .type.noSample b { font-size:15px; color:var(--ink); }
 .pending { font-size:13px; color:var(--muted); line-height:25px; margin-top:3px; }
 .retry { display:flex; min-height:37px; margin:-5px auto 8px; font-size:13px; }
-.typography { margin:12px 0 8px; padding:4px 10px 10px; border:1px solid var(--rule); border-radius:16px; background:var(--soft); }
-.typography .line { padding:0 3px 3px; }
+.typography { margin-bottom:6px; padding-top:2px; }
+.typography .line { padding:0 3px; }
 .typography b { font-weight:600; font-size:14px; }
-.typography .plain { font-size:13px; min-height:36px; padding-inline:0; }
-.typography .slider { min-height:48px; padding:3px 7px 3px 10px; border:1px solid var(--rule); border-radius:11px; background:var(--card); }
-.typography .slider + .slider { margin-top:7px; }
+.typography .plain { font-size:13px; min-height:32px; padding-inline:0; }
+.typography .slider { min-height:44px; padding:1px 7px 1px 10px; }
 .typography .slider label { width:66px; }
 .typography .step { width:34px; min-height:34px; }
-.typography > small { display:block; margin:7px 3px 0; font-size:11px; }
+.typography > small { display:block; margin:4px 3px 0; font-size:11px; }
 .catalog { scroll-margin-top:4px; }
 
 /* Float above the real chat, leaving the rest of the viewport scrollable. */
-.layer.live { padding:0 10px max(10px,env(safe-area-inset-bottom,0px)); }
-.layer.live.dockTop { padding:max(10px,env(safe-area-inset-top,0px)) 10px 0; }
+.layer.live { padding:0 6px max(10px,env(safe-area-inset-bottom,0px)); }
+.layer.live.dockTop { padding:max(10px,env(safe-area-inset-top,0px)) 6px 0; }
 .layer.live .panel { width:min(100%,400px); padding:4px 6px; border-radius:18px; border:1px solid var(--rule); box-shadow:0 4px 22px #0f292536; }
 .liveBar { display:flex; align-items:center; gap:5px; }
 .liveBar button { flex:none; min-height:40px; padding-inline:12px; }

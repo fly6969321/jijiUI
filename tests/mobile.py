@@ -21,6 +21,8 @@ body { position:fixed; margin:0; height:100dvh; width:100%; overflow:hidden; tou
 .center .avatar { width:100%; display:flex; justify-content:center }
 .right .avatar { margin-left:auto; transform:translate(-12px,5px); transform-origin:top left }
 .shift .avatar { left:50%; translate:-50% 3px; transform:translateX(-8px) }
+.banner .avatar { display:flex; justify-content:center; width:100%; height:210px; overflow:hidden }
+.banner .avatar img { width:calc(100% - 38px); height:210px; object-fit:cover }
 #chat { color:var(--SmartThemeBodyColor); }
 </style>
 <style id="custom-style">#chat {background:rgb(20, 30, 40);}</style>
@@ -163,6 +165,30 @@ def verify(browser, fallback):
         tap('reset')
         assert photo() == (x, y, width)
         tap('tab', 1)
+    # The old slider displayed 160 for a 337px banner. One minus tap then
+    # shrank the whole image to 159px, leaving the surrounding frame exposed.
+    page.set_viewport_size({'width': 375, 'height': 752})
+    page.locator('#chat').evaluate("e => e.className = 'banner'")
+    tap('tab', 2)
+    size = page.locator('#field-size')
+    x, y, width = photo()
+    assert width == 337 and size.input_value() == '337'
+    for action, expected in [('less', 336), ('less', 335), ('plus', 336), ('plus', 337), ('plus', 338)]:
+        tap(action, 'size')
+        cx, cy, actual = photo()
+        assert size.input_value() == str(expected) and abs(actual - expected) < 0.01
+        assert abs(x - cx) < 0.01 and abs(y - cy) < 0.01
+        assert page.locator('.avatar').bounding_box()['height'] == 210
+    tap('reset')
+    assert photo() == (x, y, width)
+    page.set_viewport_size({'width': 760, 'height': 360})
+    page.locator('#field-size').evaluate("el => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    assert size.input_value() == '722'
+    tap('less', 'size')
+    assert abs(photo()[2] - 721) < 0.01
+    tap('reset')
+    tap('tab', 1)
+    page.locator('#chat').evaluate("e => e.className = ''")
     for width, height in [(390, 844), (320, 568), (760, 360), (390, 844)]:
         page.set_viewport_size({'width': width, 'height': height})
         tap('tab', 2)
@@ -196,9 +222,16 @@ def verify(browser, fallback):
     assert controls.count() == 2 and not page.locator('.sentence').count()
     assert controls.first.bounding_box()['width'] == 32
     assert not controls.first.is_checked() and not controls.last.is_checked()
-    for width, height in [(320, 568), (760, 360), (390, 844)]:
+    for width, height in [(320, 568), (760, 360), (375, 752), (390, 844)]:
         page.set_viewport_size({'width': width, 'height': height})
-        for selector, count in [('nav button', 4), ('.typography', 1), ('.typography .slider', 2)]:
+        box = panel.bounding_box()
+        assert abs(box['height'] - height * 0.65) <= 1 and abs(box['y'] + box['height'] - height) <= 1
+        assert panel.get_attribute('aria-modal') == 'false'
+        assert page.evaluate('document.elementFromPoint(100, 110).closest("#chat") !== null')
+        if height >= 752:
+            weight = page.locator('#type-weight').bounding_box()
+            assert weight['y'] + weight['height'] <= page.locator('footer').bounding_box()['y']
+        for selector, count in [('nav button', 4), ('.preview .switch', 2), ('.typography', 1), ('.typography .slider', 2)]:
             boxes = page.locator(selector)
             assert boxes.count() == count
             assert boxes.evaluate_all("""items => items.every(el =>
@@ -253,8 +286,11 @@ def verify(browser, fallback):
     assert '霞鹜文楷' in page.locator('.fontStatus').inner_text()
     assert family('#chat .mes_text p') == chat_font
     assert all(family(selector) == name for selector, name in original_ui.items())
-    tap('heavier', 'size')
-    assert 'font-size:' in page.locator('#jiji-font-styles').text_content()
+    for key, prop in [('size', 'fontSize'), ('weight', 'fontWeight')]:
+        tap('heavier', key)
+        expected = int(page.locator('#type-' + key).input_value())
+        actual = page.locator('#chat .mes_text p').evaluate('(el, prop) => parseFloat(getComputedStyle(el)[prop])', prop)
+        assert actual == expected and family('#chat .mes_text p') == chat_font
     assert page.locator('footer').bounding_box()['height'] <= 50
     with page.expect_file_chooser() as chooser:
         tap('fontImport')

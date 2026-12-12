@@ -1,8 +1,8 @@
 import { Wardrobe, context, active, names, card } from './host.js';
-import { avatarSelector, clamp, keyOf, LIMITS } from './core.js';
+import { avatarSelector, avatarLimits, clamp, keyOf } from './core.js';
 import { builtins, online, fontURL, requestOnline, typeFields } from './fonts.js';
 
-const version = '1.2.5';
+const version = '1.2.6';
 const paths = {
     moon:'M20.9 13.4A9 9 0 0 1 10.6 3.1a9 9 0 1 0 10.3 10.3Z',
     sun:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5',
@@ -98,6 +98,16 @@ class Panel {
         }, true);
         app.onPreviewCancel = () => { if (this.themePreview) this.backToThemes(); };
         app.onPreviewFontError = () => this.notice('这套美化的字体暂时无法加载');
+        app.onAvatarLayout = (side = this.side) => {
+            if (!this.isOpen || this.tab !== 2 || this.page || side !== this.side) return;
+            const range = this.$('#field-size');
+            const width = this.app.avatarWidth(this.side);
+            const { size } = avatarLimits(width);
+            range.min = size[0];
+            range.max = size[1];
+            range.value = clamp(size, this.app.effective()?.[this.side]?.size ?? width);
+            range.parentElement.querySelector('output').textContent = range.value;
+        };
         app.onUpdate = () => { if (this.isOpen && !this.busy && !this.page) this.draw(); };
         app.onFontUpdate = () => {
             if (this.isOpen && this.tab === 3 && !this.page && !this.busy) this.draw(true);
@@ -182,15 +192,18 @@ class Panel {
     draw(keep = false) {
         const top = keep ? this.$('.scroll')?.scrollTop || 0 : 0;
         const live = !!this.themePreview;
-        const compact = live || (this.tab === 2 && !this.page);
+        const avatar = this.tab === 2 && !this.page;
+        const fonts = this.tab === 3 && !this.page && !this.multi;
+        const compact = live || avatar || fonts;
         this.layer.classList.toggle('compact', compact);
+        this.layer.classList.toggle('fontMode', fonts);
         this.layer.classList.toggle('live', live);
-        this.layer.classList.toggle('dockTop', live ? !this.previewBottom : !!this.dockTop);
+        this.layer.classList.toggle('dockTop', live ? !this.previewBottom : avatar && !!this.dockTop);
         this.panel.setAttribute('aria-modal', String(!compact));
         this.panel.setAttribute('aria-label', live ? '主题预览' : '叽叽主题');
         this.$('header').hidden = live;
         this.$('.headerNote').textContent = this.page ? '' : this.tab === 0 ? `${names().length + this.app.pending.size} 套美化` : active();
-        if (this.tab === 2 && !this.page) {
+        if (avatar) {
             this.$('.headerNote').innerHTML = btn('dock', this.dockTop ? '面板移到底部' : '面板移到顶部', 'plain');
         }
         this.$('nav').hidden = !!this.page;
@@ -371,8 +384,9 @@ class Panel {
         const p = this.app.effective()?.[this.side] || {};
         const width = this.app.avatarWidth(this.side);
         const labels = { size:'大小', x:'左右', y:'上下' };
-        const sliders = Object.entries(LIMITS).map(([field,[min,max]]) => {
-            const value = clamp(field,p[field] ?? (field === 'size' ? width : 0));
+        const sliders = Object.entries(avatarLimits(width)).map(([field,limits]) => {
+            const [min,max] = limits;
+            const value = clamp(limits,p[field] ?? (field === 'size' ? width : 0));
             const label = labels[field];
             return `<div class="slider"><label for="field-${field}">${label}<output>${value}</output></label>
             ${btn('less',icon('minus'),'step',data(field)+` aria-label="${label}减一"`)}
@@ -391,7 +405,7 @@ class Panel {
     }
     adjust(field, value) {
         const range = this.$('#field-'+field);
-        range.value = clamp(field, value);
+        range.value = value; // The range input enforces this avatar's min, max and step.
         range.parentElement.querySelector('output').textContent = range.value;
         this.app.edit(this.side, { [field]: Number(range.value) });
     }

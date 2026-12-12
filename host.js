@@ -136,7 +136,9 @@ export class Wardrobe {
         this.save();
     }
     avatarWidth(side) {
-        return this.bases[side]?.width || avatarBase(side)?.width ||
+        const base = this.bases[side];
+        if (this.effective()?.[side] && base?.face.isConnected) return base.width;
+        return avatarBase(side)?.width ||
             parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--avatar-base-width')) || 50;
     }
     applyAvatar(refresh = false) {
@@ -201,13 +203,18 @@ export class Wardrobe {
                 const face = e.target.closest?.('.mesAvatarWrapper .avatar');
                 if (!face) return;
                 const side = face.closest('.mes')?.getAttribute('is_user') === 'true' ? 'user' : 'bot';
-                if (this.effective()?.[side] && (!this.bases[side] || this.bases[side].face === face)) this.applyAvatar(true);
+                if (this.bases[side] && this.bases[side].face !== face) return;
+                if (this.effective()?.[side]) this.applyAvatar(true);
+                this.onAvatarLayout?.(side);
             }, true);
         }
         let resizeFrame;
         window.addEventListener('resize', () => {
             cancelAnimationFrame(resizeFrame);
-            resizeFrame = requestAnimationFrame(() => this.applyAvatar(true));
+            resizeFrame = requestAnimationFrame(() => {
+                this.applyAvatar(true);
+                this.onAvatarLayout?.();
+            });
         });
         this.sync(true);
     }

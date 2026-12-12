@@ -5,7 +5,7 @@
     "optional": [],
     "js": "index.js",
     "author": "叽叽主题",
-    "version": "1.2.5",
+    "version": "1.2.6",
     "minimum_client_version": "1.19.0",
     "hooks": {
         "activate": "init"
