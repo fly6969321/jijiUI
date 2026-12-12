@@ -224,8 +224,8 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--accent); }
 .fontMode header { padding-block:4px 2px; }
 .fontMode nav { padding-top:4px; }
 .fontMode nav button { min-height:39px; }
-/* The moon outline colors physical controls. Its lighter fill stays on selections. */
-.fontList { padding-top:8px; --control-fill:var(--moon-stroke); --control-knob:white; --track:var(--soft); }
+/* Match the selected font tab, including when the moon changes to a sun. */
+.fontList { padding-top:8px; --control-fill:var(--jj-selected,var(--moon-fill)); --control-knob:white; --track:var(--soft); }
 .fontList .segments button { min-height:32px; }
 .fontList .segments .on {
   background:var(--moon-fill); color:var(--lilac-label);

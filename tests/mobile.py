@@ -74,11 +74,10 @@ def serve(route):
     route.abort()
 
 
-def check_switch_palette(page, moon_stroke=None):
-    # Font controls use the moon outline. Other switches match the selected tab.
-    assert page.locator('.panel').evaluate("""(panel, moonStroke) => {
+def check_switch_palette(page):
+    # Checked switches always match the active tab, including the font library.
+    assert page.locator('.panel').evaluate("""panel => {
         const tab = getComputedStyle(panel.querySelector('nav .on'));
-        const activeFill = moonStroke || tab.backgroundColor;
         const heading = panel.querySelector('.typography .line b');
         const accent = heading ? getComputedStyle(heading).color : tab.backgroundColor;
         const knob = heading ? 'rgb(255, 255, 255)' : tab.color;
@@ -88,10 +87,10 @@ def check_switch_palette(page, moon_stroke=None):
             const track = getComputedStyle(input).backgroundColor;
             const thumb = getComputedStyle(input, '::after').backgroundColor;
             return input.checked
-                ? track === activeFill && label.color === accent && thumb === knob
-                : track !== activeFill && label.color !== accent;
+                ? track === tab.backgroundColor && label.color === accent && thumb === knob
+                : track !== tab.backgroundColor && label.color !== accent;
         });
-    }""", moon_stroke)
+    }""")
 
 
 def check_sliders(page):
@@ -387,29 +386,30 @@ def verify(browser, fallback):
     # Read the actual moon path before switching the icon to the sun.
     moon_fill, moon_stroke = mode.locator('svg path').evaluate(
         'el => [getComputedStyle(el).fill, getComputedStyle(el).stroke]')
-    assert moon_stroke == 'rgb(101, 73, 156)'
+    assert moon_fill != moon_stroke
     assert moon_fill == 'rgb(200, 181, 247)'
     for dark in (False, True):
         assert panel.evaluate("el => el.classList.contains('dark')") == dark
-        assert panel.evaluate('''(root, [expected, stroke]) => {
+        assert panel.evaluate('''(root, expected) => {
             const tab = getComputedStyle(root.querySelector('nav .on'));
             const rows = ['.fontList .segments .on', '.type.active'];
             const marker = getComputedStyle(root.querySelector('.catalog .on'), '::after');
             const sliders = [...root.querySelectorAll('.typography input[type="range"]')];
-            if (sliders.length !== 2 || !sliders.every(el => getComputedStyle(el).backgroundImage.includes(stroke))) return false;
+            if (sliders.length !== 2 || !sliders.every(el =>
+                getComputedStyle(el).backgroundImage.includes(tab.backgroundColor))) return false;
             return tab.backgroundColor === expected && marker.backgroundColor === expected && rows.every(selector => {
                 const row = root.querySelector(selector);
                 return getComputedStyle(row).backgroundColor === expected &&
                     [row, ...row.querySelectorAll('b,.sample,.status')].every(e => getComputedStyle(e).color === tab.color);
             });
-        }''', [moon_fill, moon_stroke])
+        }''', moon_fill)
         tap('panelMode')
     assert not controls.first.is_checked() and not controls.last.is_checked()
     toggle(0)
     assert controls.first.is_checked() and not controls.last.is_checked()
-    check_switch_palette(page, moon_stroke)
+    check_switch_palette(page)
     tap('panelMode')
-    check_switch_palette(page, moon_stroke)
+    check_switch_palette(page)
     tap('panelMode')
     assert 'font-family' not in page.locator('#jiji-font-styles').text_content()
     toggle(0)
@@ -432,7 +432,7 @@ def verify(browser, fallback):
     tap('scope', 0)
     toggle(0)
     assert controls.first.is_checked() and controls.last.is_checked()
-    check_switch_palette(page, moon_stroke)
+    check_switch_palette(page)
     assert 'JijiWardrobe' not in family('#chat .mes_text p')
     assert all(family(selector) == name for selector, name in original_ui.items())
     toggle(0)
