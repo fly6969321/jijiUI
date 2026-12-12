@@ -3,8 +3,12 @@ import { regionControls, decorationRegion } from './avatar-region.js';
 import { avatarSelector, avatarLimits, clamp, keyOf } from './core.js';
 import { builtins, online, fontURL, requestOnline, typeFields } from './fonts.js';
 
-const version = '1.2.10';
+const version = '1.3.0';
 const paths = {
+    palette:'M12 3a9.5 9.5 0 0 0 0 19c2.8 0 3.6-1.6 2.6-3.6-.9-1.8.2-3.4 2-3.4h1.6C25 15 22 3 12 3Zm-5.5 9v.2m3-4.3v.2m5.2-.5v.2m3 3.1v.2',
+    heartCard:'M7 4h10a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3ZM9 2v4m6-4v4m-3 5c-3-4-8 1 0 6 8-5 3-10 0-6Z',
+    portrait:'M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Zm-8 7q5-5 10 0',
+    letters:'M2 19 7.3 5h1.4L14 19M4 14h8m4-3q6-3 6 2v6m0-5c-8-2-8 8 0 4',
     moon:'M20.9 13.4A9 9 0 0 1 10.6 3.1a9 9 0 1 0 10.3 10.3Z',
     sun:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5',
     close:'m6 6 12 12M18 6 6 18', search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
@@ -23,8 +27,15 @@ const data = s => `data-value="${esc(s)}"`;
 const toggle = (id, label, on) => `<label class="switch"><span>${label}</span>
     <span class="switchControl"><input type="checkbox" role="switch" data-toggle="${id}" ${on ? 'checked' : ''}>
     <span aria-hidden="true" class="switchState"></span></span></label>`;
-const mark = size => `<img class="jj-theme-icon" alt="" src="${esc(new URL('./icon.png', import.meta.url).href)}" width="${size}" height="${size}" draggable="false">`;
-const tabs = ['美化库','角色绑定','头像','字体库'];
+const mark = size => `<img class="jj-theme-icon" alt="" src="${esc(new URL('./icon.png?v='+version, import.meta.url).href)}" width="${size}" height="${size}" draggable="false">`;
+const tabs = [['美化库','palette'],['角色绑定','heartCard'],['头像','portrait'],['字体库','letters']];
+
+// Keep the same decorative sticker when a theme is filtered or moves to the top.
+function themeSticker(name) {
+    let cell = 0;
+    for (const char of name) cell = (cell * 31 + char.codePointAt(0)) >>> 0;
+    return `<span class="sticker" aria-hidden="true" style="--offset:${(cell % 8) * 100 / 7}%"></span>`;
+}
 const sample = '月色落在窗前';
 
 function syncSlider(range) {
@@ -211,7 +222,7 @@ class Panel {
             this.$('.headerNote').innerHTML = btn('dock', this.dockTop ? '面板移到底部' : '面板移到顶部', 'plain');
         }
         this.$('nav').hidden = !!this.page;
-        this.$('nav').innerHTML = tabs.map((t,i) => btn('tab',t,i === this.tab ? 'on' : '',data(i) + ` aria-pressed="${this.tab === i}"`)).join('');
+        this.$('nav').innerHTML = tabs.map(([t,glyph],i) => btn('tab',icon(glyph,18)+t,i === this.tab ? 'on' : '',data(i) + ` aria-pressed="${this.tab === i}"`)).join('');
         if (this.page) this.screen.innerHTML = this.page;
         else if (this.tab === 2) this.screen.innerHTML = this.avatar();
         else if (this.tab === 3) this.screen.innerHTML = this.fontPage();
@@ -276,7 +287,7 @@ class Panel {
         const cls = 'row'+(current ? ' active' : '');
         if (this.multi) return btn('pick', this.check(name)+info, cls, data(name));
         const status = pending ? '待刷新' : current ? icon('tick',15)+'使用中' : '应用';
-        return `<div class="${cls} themeRow">${info}
+        return `<div class="${cls} themeRow">${themeSticker(name)}${info}
             ${btn('preview','预览','plain',data(name)+` aria-label="预览 ${esc(name)}"`)}
             ${btn(pending ? 'reload' : 'apply',status,'status',data(name)+` aria-label="${pending ? '刷新' : current ? '使用中' : '应用'} ${esc(name)}"`)}
         </div>`;
@@ -352,7 +363,7 @@ class Panel {
         // Keep the input mounted during Chinese IME composition.
         const list = this.$('.rows');
         list.innerHTML = items.map(name => btn('bind',
-            `<span class="info"><b>${esc(name)}</b>${name === current ? '<small>当前美化</small>' : ''}</span>${name === link ? icon('tick') : ''}`,
+            `${themeSticker(name)}<span class="info"><b>${esc(name)}</b>${name === current ? '<small>当前美化</small>' : ''}</span>${name === link ? icon('tick') : ''}`,
             'row '+(name === link ? 'active' : ''),data(name))).join('') ||
             '<div class="empty">没有匹配的主题，换个关键词试试</div>';
         list.scrollTop = 0;

@@ -121,6 +121,19 @@ def verify(browser, fallback):
     title = page.locator('header h1').bounding_box()
     assert version.bounding_box()['y'] >= title['y'] + title['height']
     assert page.locator('nav button').all_text_contents() == ['美化库', '角色绑定', '头像', '字体库']
+    assert page.locator('nav button svg[aria-hidden="true"]').count() == 4
+    # Artwork is decorative. Tapping it still applies the theme, and all
+    # preview targets stay in one column even next to the longer active label.
+    assert page.locator('.themeRow').evaluate_all("""rows => {
+        const previews = rows.map(row => row.querySelector('[data-do="preview"]').getBoundingClientRect().x);
+        return rows.length === 3 && new Set(previews).size === 1 && rows.every(row => {
+            const sticker = row.querySelector('.sticker[aria-hidden="true"]');
+            const r = sticker.getBoundingClientRect();
+            const target = row.getRootNode().elementFromPoint(r.x + r.width/2, r.y + r.height/2);
+            return r.width > 0 && target === row.querySelector('[data-do="apply"]');
+        });
+    }""")
+    sticker_style = page.locator('.themeRow .sticker').nth(1).get_attribute('style')
     # Follow the system until the first explicit choice, then restore that
     # choice through the same account settings as bindings and avatars.
     mode = page.locator('header [data-do="panelMode"]')
@@ -136,6 +149,7 @@ def verify(browser, fallback):
     page.emulate_media(color_scheme='dark')
     check_mode(True)
     page.locator('#query').fill('春日')
+    assert page.locator('.themeRow .sticker').get_attribute('style') == sticker_style
     tap('panelMode')
     check_mode(False)
     assert page.locator('#query').input_value() == '春日'
