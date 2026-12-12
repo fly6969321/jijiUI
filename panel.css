@@ -19,8 +19,8 @@
   --pad:11px; --inset:5px;
   --paper:#fffaf2; --card:#fffefb; --ink:#453933; --muted:#75665e; --rule:#e9dfd3;
   --rust:#ac3e40; --pink:#ffe8e5; --track:#dcd5cd;
-  --mint:#117568; --rose:#ad3f62; --honey:#a15314; --mist:#afc0d4; --mist-ink:#475e78;
-  --mint-paper:#e1f6ee; --rose-paper:#ffebf0; --honey-paper:#ffefdb; --mist-paper:#e6ebf2;
+  --mint:#117568; --rose:#ad3f62; --honey:#a15314; --lilac:#ede3fb; --lilac-ink:#735087; --lilac-label:#503666;
+  --mint-paper:#e1f6ee; --rose-paper:#ffebf0; --honey-paper:#ffefdb; --lilac-paper:#f5edfc;
   --accent:var(--mint); --button-ink:#fff;
   --top:#fff1cc; --plaid:#ecaa4617; --dot:#ac825a1c; --shade:#83592f0c;
   --soft:var(--mint-paper);
@@ -38,18 +38,18 @@
   color-scheme:dark;
   --paper:#242330; --card:#302f3f; --ink:#f8efe5; --muted:#c2baca; --rule:#474456;
   --rust:#ffb3ad; --pink:#55323f; --track:#575466;
-  --mint:#88ddca; --rose:#ffabc3; --honey:#ffc183; --mist:#b8c7da; --mist-ink:#c1cfe1;
+  --mint:#88ddca; --rose:#ffabc3; --honey:#ffc183; --lilac:#dec9f1; --lilac-ink:#e5ccf6;
   --button-ink:#252232;
-  --mint-paper:#2d4344; --rose-paper:#4a3748; --honey-paper:#483c39; --mist-paper:#383f4e;
+  --mint-paper:#2d4344; --rose-paper:#4a3748; --honey-paper:#483c39; --lilac-paper:#463951;
   --top:#403340; --plaid:#ffc57d0c; --dot:#f2e2ff13; --shade:#120e202b;
 }
 /* The selected tab supplies the accent even on its search and review screens. */
 .panel:has(nav .on[data-value="1"]) { --accent:var(--rose); --soft:var(--rose-paper); }
 .panel:has(nav .on[data-value="2"]) { --accent:var(--honey); --soft:var(--honey-paper); }
-/* The font tab uses a pale wash with darker lettering, even in day mode. */
+/* Keep the pale lilac selection separate from the more legible text color. */
 .panel:has(nav .on[data-value="3"]) {
-  --accent:var(--mist-ink); --soft:var(--mist-paper);
-  --jj-selected:var(--mist); --jj-selected-ink:#28394d;
+  --accent:var(--lilac-ink); --soft:var(--lilac-paper);
+  --jj-selected:var(--lilac); --jj-selected-ink:var(--lilac-label);
 }
 .panel { display:flex; flex-direction:column; height:min(706px,92vh); height:min(706px,92dvh); padding-top:var(--inset); }
 .compact .panel { height:auto; max-height:68vh; max-height:68dvh; padding-bottom:env(safe-area-inset-bottom,0px); border-radius:24px 24px 0 0; }
@@ -96,7 +96,7 @@ nav button {
 }
 nav button[data-value="1"] { --tone:var(--rose); --tint:var(--rose-paper); flex-grow:1.14; }
 nav button[data-value="2"] { --tone:var(--honey); --tint:var(--honey-paper); flex-grow:.86; }
-nav button[data-value="3"] { --tone:var(--mist-ink); --tint:var(--mist-paper); }
+nav button[data-value="3"] { --tone:var(--lilac-ink); --tint:var(--lilac-paper); }
 nav svg { stroke-width:2; pointer-events:none; }
 nav .on {
   color:var(--jj-selected-ink,var(--button-ink)); font-weight:700; background:var(--jj-selected,var(--tone)); border-color:var(--tone);
@@ -229,6 +229,19 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--accent); }
 .fontMode nav button { min-height:39px; }
 .fontList { padding-top:8px; }
 .fontList .segments button { min-height:32px; }
+.fontList .switch input:checked {
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--lilac-label) 42%,var(--lilac));
+}
+.fontList .segments .on {
+  background:var(--lilac); color:var(--lilac-label);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 55%,var(--lilac)),var(--shadow);
+}
+/* Font samples, status text and local-file notes sit on a light row in both modes. */
+.fontList .type.active:not([data-do="pick"]),.fontList .type:has(.checked) {
+  --ink:var(--lilac-label); --accent:var(--lilac-label); --muted:var(--lilac-label);
+  background:var(--lilac); color:var(--ink);
+}
+.fontList .type .checked { background:var(--lilac); color:var(--lilac-label); border-color:currentColor; }
 .preview,.typography { margin-top:8px; border:1px solid var(--edge); border-radius:15px; background:var(--soft); padding:5px 7px 7px; }
 .preview .line { justify-content:space-between; padding-left:3px; }
 .preview button,.preview .switch { font-size:13px; }
