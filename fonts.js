@@ -165,12 +165,10 @@ export class FontLibrary {
         if (enabled) return this.setChoice(theme, { name, original:true, follow:this.follows(theme) });
         await this.setChoice(theme, name ? { name, follow:!!item.follow } : null);
     }
-    async followGlobal(theme, follow) {
-        if (theme === null) return;
-        const name = this.record(theme)?.name || '';
-        // Preserve the local face while following. An explicit empty local
-        // choice means the original theme font, even if a global face exists.
-        await this.setChoice(theme, follow && !name ? null : { name, follow });
+    async setWhole(enabled) {
+        // Scope is independent of the selected face and any saved theme default.
+        await this.ready;
+        await this.save({ ...this.prefs, whole:enabled });
     }
     async forgetThemes(names) {
         await this.ready;

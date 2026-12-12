@@ -148,7 +148,7 @@ def verify(browser, fallback):
     assert page.locator('.preview label > span:first-child').all_text_contents() == ['美化原字体', '字体跟随全局']
     assert controls.count() == 2 and not page.locator('.sentence').count()
     assert controls.first.bounding_box()['width'] == 32
-    assert not controls.first.is_checked() and controls.last.is_checked()
+    assert not controls.first.is_checked() and not controls.last.is_checked()
 
     def toggle(index):
         controls.nth(index).tap()
@@ -170,11 +170,33 @@ def verify(browser, fallback):
     assert 'font-family' not in page.locator('#jiji-font-styles').text_content()
     toggle(0)
     assert '霞鹜文楷' in page.locator('.fontStatus').inner_text()
+    # The active local face must survive both directions of the scope toggle.
+    def family(selector):
+        return page.locator(selector).evaluate('e => getComputedStyle(e).fontFamily')
+
+    chat_font = family('#chat .mes_text p')
+    assert 'JijiWardrobe' in chat_font
+    original_ui = {selector: family(selector) for selector in ['body', '#send_textarea', '#themes']}
+    assert all('JijiWardrobe' not in name for name in original_ui.values())
     toggle(1)
     assert not controls.first.is_checked() and controls.last.is_checked()
-    assert '得意黑' in page.locator('.fontStatus').inner_text()
+    assert '霞鹜文楷' in page.locator('.fontStatus').inner_text()
+    assert family('#chat .mes_text p') == chat_font
+    assert all(family(selector) == chat_font for selector in original_ui)
+    tap('scope', 1)
+    assert controls.first.is_checked() and '得意黑' in page.locator('.preview').inner_text()
+    tap('scope', 0)
+    toggle(0)
+    assert controls.first.is_checked() and controls.last.is_checked()
+    assert 'JijiWardrobe' not in family('#chat .mes_text p')
+    assert all(family(selector) == name for selector, name in original_ui.items())
+    toggle(0)
+    chat_font = family('#chat .mes_text p')
+    assert 'JijiWardrobe' in chat_font and family('body') == chat_font
     toggle(1)
     assert '霞鹜文楷' in page.locator('.fontStatus').inner_text()
+    assert family('#chat .mes_text p') == chat_font
+    assert all(family(selector) == name for selector, name in original_ui.items())
     tap('heavier', 'size')
     assert 'font-size:' in page.locator('#jiji-font-styles').text_content()
     assert page.locator('footer').bounding_box()['height'] <= 50

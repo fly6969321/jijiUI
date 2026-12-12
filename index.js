@@ -39,7 +39,7 @@ class Panel {
         document.body.append(host);
         this.root = host.attachShadow({ mode: 'open' });
         this.$ = sel => this.root.querySelector(sel);
-        this.root.innerHTML = `<link rel="stylesheet" href="${esc(new URL('./panel.css?v=1.2.3', import.meta.url).href)}">
+        this.root.innerHTML = `<link rel="stylesheet" href="${esc(new URL('./panel.css?v=1.2.4', import.meta.url).href)}">
           <div class="layer" hidden><section class="panel" role="dialog" aria-label="叽叽主题" tabindex="-1">
             <header>${mark(42)}<h1>叽叽主题</h1>
               <span class="headerNote"></span>${btn('close',icon('close',22),'square','aria-label="关闭"')}</header>
@@ -456,9 +456,9 @@ class Panel {
     fontPage() {
         const f = this.fonts;
         if (f.error) return `<div class="empty">${esc(f.error)}</div>`;
-        const follow = !this.global && f.follows(active());
+        const inherited = !this.global && f.follows(active());
         const choice = f.current(this.global ? null : active());
-        const status = follow && !choice ? '全局字体未设置，暂用美化原字体' : '生效中 · ' + (f.active || '美化原字体');
+        const status = '生效中 · ' + (f.active || '美化原字体');
         if (!this.samples) {
             this.samples = true;
             for (const id of builtins.values()) {
@@ -473,7 +473,7 @@ class Panel {
                 '<small>本机导入</small>';
             const checked = choice === name;
             return btn(this.multi ? 'pick' : 'useFont', (this.multi ? this.check(name) : '') +
-                `<span class="info"><b>${esc(name)}</b>${sub}</span>${this.multi ? '' : `<span class="status">${checked ? icon('tick',15)+(follow ? '全局' : '已选') : '使用'}</span>`}`,
+                `<span class="info"><b>${esc(name)}</b>${sub}</span>${this.multi ? '' : `<span class="status">${checked ? icon('tick',15)+(inherited ? '默认' : '已选') : '使用'}</span>`}`,
                 'row type '+(checked ? 'active ' : '')+(family || remote ? '' : 'noSample'),data(name));
         };
         const remote = this.online && !this.multi;
@@ -483,15 +483,14 @@ class Panel {
         const format = this.typeValues();
         const fontControls = this.global
             ? `<div class="line"><small class="grow">全局字体 · ${esc(choice || '未设置')}</small>
-                ${btn('useFont','清除默认','plain',data('')+(choice?'':' disabled'))}</div>
-                ${toggle('whole','界面也使用所选字体',f.prefs.whole)}`
+                ${btn('useFont','清除默认','plain',data('')+(choice?'':' disabled'))}</div>`
             : `<small class="fontStatus">${esc(status)}</small>
-                ${toggle('original','美化原字体',f.original(active()))}
-                ${toggle('follow','字体跟随全局',follow)}`;
+                ${toggle('original','美化原字体',f.original(active()))}`;
         return `<div class="scroll fontList">
             ${this.multi ? '<div class="pageTitle">选择要删除的本机字体</div>' : `
             <div class="segments">${btn('scope','本套美化',this.global?'':'on',data(0))}${btn('scope','全局默认',this.global?'on':'',data(1))}</div>
-            <div class="preview">${fontControls}</div>
+            <div class="preview">${fontControls}
+                ${toggle('whole','字体跟随全局',f.prefs.whole)}</div>
             <div class="typography"><div class="line"><b class="grow">正文排版</b>
             ${btn('resetType',icon('reset',15)+'还原排版','plain')}</div>${this.typeControls(format)}
             <small>字号单位为像素，部分字体只有常规和粗体两档。</small></div>
@@ -591,10 +590,6 @@ class Panel {
                 const theme = active();
                 return this.changeFont(theme, () => this.fonts.useOriginal(theme, el.checked));
             }
-            case 'follow': {
-                const theme = active();
-                return this.changeFont(theme, () => this.fonts.followGlobal(theme, el.checked));
-            }
             case 'personal': this.app.setPersonal(el.checked); this.draw(); break;
             case 'auto':
                 this.app.state.paused = !el.checked;
@@ -602,11 +597,18 @@ class Panel {
                 this.app.save();
                 this.draw(true);
                 break;
-            case 'whole':
-                this.wait('正在更新字体…');
-                await this.fonts.save({ ...this.fonts.prefs, whole: el.checked });
-                await this.applyFont();
+            case 'whole': {
+                const enabled = el.checked;
+                this.wait('正在更新字体范围…');
+                try {
+                    await this.fonts.setWhole(enabled);
+                    this.fonts.updateStyle(active());
+                    this.notice('');
+                } finally {
+                    this.draw(true);
+                }
                 break;
+            }
         }
     }
     async click(action, v) {

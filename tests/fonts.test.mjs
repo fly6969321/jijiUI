@@ -42,26 +42,33 @@ test('快速调整后保留两项排版，清除本套和删除主题不影响�
     assert.equal(f.current('冬'),'霞鹜文楷');
 });
 
-test('跟随全局保留本套字体，不回退旧版单独设置，关闭后可使用美化原字体', async () => {
+test('字体跟随全局只改显示范围，保持本套字体、默认字体和排版不变', async () => {
     const f = Object.create(FontLibrary.prototype);
-    f.prefs = { choices:[{theme:null,name:'霞鹜文楷'},{theme:'冬',name:'得意黑'}] };
-    f.request = async () => {};
-    assert.equal(f.follows('冬'), false);
-    assert.equal(f.follows('夏'), true);
-    await f.followGlobal('冬',true);
-    assert.equal(f.current('冬'),'霞鹜文楷');
-    await f.setChoice(null,{name:'俐方体'});
-    assert.equal(f.current('冬'),'俐方体');
-    await f.followGlobal('冬',false);
+    const choices = [{theme:null,name:'霞鹜文楷'},{theme:'冬',name:'得意黑'}];
+    const typography = [{theme:'冬',size:21}];
+    f.prefs = { choices, typography, whole:false };
+    f.active = '得意黑';
+    f.face = { family:'SelectedLocalFont' };
+    f.style = {};
+    let stored;
+    f.request = async (store, write, run) => run({ put(data) { stored = structuredClone(data); } });
+    for (const enabled of [false,true,false]) {
+        await f.setWhole(enabled);
+        f.updateStyle('冬');
+        assert.deepEqual(stored, { choices, typography, whole:enabled });
+        assert.equal(f.current('冬'),'得意黑');
+        assert.equal(f.current('夏'),'霞鹜文楷');
+        assert.equal(f.active,'得意黑');
+        const css = f.style.textContent;
+        assert.match(css,/#chat#chat [^{]*\{font-family:"SelectedLocalFont"/);
+        assert.match(css,/font-size:21px!important/);
+        assert.equal(css.includes('--mainFontFamily:"SelectedLocalFont"'),enabled);
+        assert.equal(css.includes('body :is(input,textarea,select,button'),enabled);
+    }
+    f.request = async () => { throw Error('存储失败'); };
+    await assert.rejects(f.setWhole(true),/存储失败/);
+    assert.equal(f.prefs.whole,false);
     assert.equal(f.current('冬'),'得意黑');
-    await f.followGlobal('夏',false);
-    assert.equal(f.current('夏'),'');
-    assert.equal(f.current(null),'俐方体');
-    await f.followGlobal('夏',true);
-    assert.equal(f.current('夏'),'俐方体');
-    await f.setChoice('夏',{name:'芫荽'});
-    assert.equal(f.follows('夏'),false);
-    assert.equal(f.current('夏'),'芫荽');
 });
 
 test('在线预览与正文复用一次请求，离开列表后保留正文并允许失败重试', async t => {
@@ -88,17 +95,19 @@ test('在线预览与正文复用一次请求，离开列表后保留正文并�
     assert.equal(sheets.size,0);
 });
 
-test('美化原字体与跟随全局互斥，关掉原字体能恢复单独选择和跟随状态', async () => {
+test('原字体开关独立于显示范围，兼容旧版默认和单独选择', async () => {
     const f = Object.create(FontLibrary.prototype);
     f.prefs = { choices:[
         {theme:null,name:'霞鹜文楷'}, {theme:'冬',name:'得意黑'},
-        {theme:'夏',name:'',follow:false},
+        {theme:'夏',name:'',follow:false}, {theme:'秋',name:'芫荽',follow:true},
     ] };
     f.request = async () => {};
     assert.equal(f.original('夏'),true);
     assert.equal(f.original('冬'),false);
     assert.equal(f.original('春'),false);
+    assert.equal(f.current('秋'),'霞鹜文楷');
     await f.useOriginal('冬',true);
+    await f.setWhole(true);
     assert.equal(f.original('冬'),true);
     assert.equal(f.current('冬'),'');
     assert.equal(f.choice('冬'),'');
@@ -106,18 +115,16 @@ test('美化原字体与跟随全局互斥，关掉原字体能恢复单独选�
     assert.equal(f.current('春'),'霞鹜文楷');
     await f.useOriginal('冬',false);
     assert.equal(f.current('冬'),'得意黑');
-    await f.followGlobal('冬',true);
-    await f.useOriginal('冬',true);
-    assert.equal(f.follows('冬'),false);
-    await f.useOriginal('冬',false);
-    assert.equal(f.current('冬'),'霞鹜文楷');
-    await f.followGlobal('冬',false);
-    assert.equal(f.current('冬'),'得意黑');
+    assert.equal(f.prefs.whole,true);
+    await f.useOriginal('秋',true);
+    await f.useOriginal('秋',false);
+    assert.equal(f.current('秋'),'霞鹜文楷');
+    assert.equal(f.record('秋').name,'芫荽');
     await f.useOriginal('夏',false);
     assert.equal(f.follows('夏'),true);
-    await f.useOriginal('春',true);
-    await f.followGlobal('春',true);
-    assert.equal(f.original('春'),false);
+    await f.setChoice('春',{name:'寒蝉全圆体'});
+    assert.equal(f.current('春'),'寒蝉全圆体');
+    assert.equal(f.prefs.whole,true);
     assert.equal(f.current(null),'霞鹜文楷');
 });
 
