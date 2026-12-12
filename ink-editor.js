@@ -1,0 +1,74 @@
+import { colorPattern, marks, markStyle } from './text-styles.js';
+
+const targets = { body:'正文', quote:'引用', italic:'斜体' };
+const swatches = [
+    ['墨黑','#383543'], ['栗棕','#865144'], ['莓红','#b34063'],
+    ['琥珀','#b57027'], ['松绿','#237969'], ['海蓝','#3d71b9'],
+    ['堇紫','#8052b0'], ['樱粉','#f2a8c5'], ['月白','#faf7ed'],
+];
+
+export function inkEditor(key, global, icon) {
+    const label = targets[key];
+    const action = (field, value, text, cls='') =>
+        `<button type="button" data-do="ink${field}" data-value="${value}" class="${cls}">${text}</button>`;
+    const follow = field => global ? '' : action(field,'inherit','跟随全局','inkChoice');
+    const targetButtons = Object.entries(targets).map(([name, text]) =>
+        `<button type="button" data-do="inkTarget" data-value="${name}" aria-pressed="${key===name}" class="${key===name?'on':''}"><span class="inkDot"></span>${text}</button>`).join('');
+    const presets = swatches.map(([name, hex]) =>
+        `<button type="button" data-do="inkColor" data-value="${hex}" aria-label="${name} ${hex}" style="--paint:${hex}"></button>`).join('');
+    const designs = key === 'body' ? '' : `
+        <div class="inkMarkHead line"><b class="grow">${label}装饰 <small>${marks.size} 款</small></b>${follow('Mark')}</div>
+        <div class="inkGrid">${action('Mark','none','无装饰')}
+            ${Array.from(marks, ([id,[title]]) => action('Mark',id,`<span style="${markStyle(id)}">${title}</span>`)).join('')}
+        </div>`;
+    return `<div class="inkBar">
+        <button type="button" class="plain" data-do="inkBack">${icon('arrow',15)}返回</button>
+        <b>配色与装饰</b>
+        <button type="button" class="plain" data-do="inkReset">${icon('reset',14)}还原${global?'全局':'本套'}</button>
+    </div>
+    <div class="scroll fontList inkEditor">
+        <div class="inkPaper">
+            <div><span data-example="body">月光落在窗前。</span><span data-example="quote">“晚安。”</span> <em data-example="italic">风轻轻应和。</em></div>
+            <button type="button" class="plain" data-do="inkPaper" aria-label="切换示例底色" title="切换示例底色">${icon('paper',17)}</button>
+        </div>
+        <div class="segments" role="group" aria-label="调整文字类型">${targetButtons}</div>
+        <div class="inkPalette">
+            <div class="inkLine">
+                <input type="color" aria-label="选择${label}颜色" id="inkPicker">
+                <input type="text" id="inkHex" aria-label="${label}色号" spellcheck="false" autocomplete="off" maxlength="7" placeholder="原色">
+                <span class="grow"></span>
+                ${action('Color','none','原色','inkChoice')}${follow('Color')}
+            </div>
+            <div class="inkSwatches" role="group" aria-label="常用色">${presets}</div>
+        </div>
+        ${designs || '<small class="inkHelp">点色块自选颜色，或输入十六进制色号。选择「引用」或「斜体」可设置文字装饰。</small>'}
+    </div>`;
+}
+
+// Refresh in place: keep the native color picker, keyboard and scroll position alive.
+export function paintEditor(root, target, values, own, alternate) {
+    const paper = root.querySelector('.inkPaper');
+    paper.classList.toggle('alternate', alternate);
+    const selected = field => {
+        const prop = target + field;
+        return own?.[prop] ?? (root.querySelector(`[data-do="ink${field}"][data-value="inherit"]`) ? 'inherit' : 'none');
+    };
+    for (const key of Object.keys(targets)) {
+        const color = values[key+'Color'];
+        const sample = paper.querySelector(`[data-example="${key}"]`);
+        sample.style.cssText = markStyle(values[key+'Mark']);
+        const dot = root.querySelector(`[data-do="inkTarget"][data-value="${key}"] .inkDot`);
+        dot.style.backgroundColor = sample.style.color = colorPattern.test(color) ? color : '';
+    }
+    const color = values[target+'Color'];
+    const hex = colorPattern.test(color) ? color : '';
+    const input = root.querySelector('#inkHex');
+    if (root.getRootNode().activeElement !== input) input.value = hex.toUpperCase();
+    root.querySelector('#inkPicker').value = hex || (root.closest('.dark') ? '#faf7ed' : '#383543');
+    for (const field of ['Color','Mark']) {
+        const choice = selected(field);
+        for (const item of root.querySelectorAll(`[data-do="ink${field}"]`)) {
+            item.setAttribute('aria-pressed',String(item.dataset.value === choice));
+        }
+    }
+}

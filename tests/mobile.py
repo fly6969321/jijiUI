@@ -115,7 +115,8 @@ def check_compact_rows(page):
         const preview = row.querySelector('[data-do="preview"]');
         const title = getComputedStyle(row.querySelector('.info b'));
         return row.offsetHeight === 48 && getComputedStyle(row).marginBottom === '5px'
-            && title.fontWeight === '600' && title.fontSize === (row.dataset.do === 'bind' ? '15px' : '14px')
+            && title.fontWeight === (row.dataset.do === 'bind' ? '600' : '500')
+            && title.fontSize === (row.dataset.do === 'bind' ? '15px' : '14px')
             && row.scrollHeight <= row.clientHeight && row.scrollWidth <= row.clientWidth
             && (!preview || preview.offsetHeight === row.clientHeight);
     })""")
@@ -840,9 +841,137 @@ def verify_ornaments(browser):
     print('PASS theme container and independent inner/outer ornament tracking')
 
 
+def verify_ink(browser):
+    page = browser.new_page(viewport={'width': 376, 'height': 770}, is_mobile=True, has_touch=True)
+    page.set_default_timeout(4000)
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.route('**/*', serve)
+    page.goto('http://localhost/')
+
+    def tap(action, value=None):
+        suffix = '' if value is None else f'[data-value="{value}"]'
+        page.locator(f'button[data-do="{action}"]{suffix}').tap()
+
+    def style(selector, prop='color'):
+        return page.locator(selector).first.evaluate('(el, prop) => getComputedStyle(el)[prop]', prop)
+
+    def chat():
+        page.add_style_tag(content="""
+        #chat .mes_text p {color:#112233!important}
+        .mes_text q,.mes_text blockquote {color:#885533}
+        .mes_text em,.mes_text i {color:#221144}
+        .mes_text q em {color:inherit}
+        """)
+        page.locator('.mes_text').evaluate("""el => el.innerHTML =
+            '<p>正文 <q>对白</q><em>心声</em><i>斜体</i><q><em><span>嵌套</span></em></q></p>' +
+            '<blockquote><p>整段引用</p></blockquote><pre><code><i>代码</i></code></pre>' +
+            '<i class="fa-solid">图标</i><a href="#"><em>链接</em></a>'""")
+
+    chat()
+    original = page.locator('.mes_text').inner_html()
+    page.locator('#jiji-wardrobe-open').tap()
+    tap('tab', 3)
+    tap('heavier', 'size')
+    size = style('.mes_text p', 'fontSize')
+    tap('inkOpen')
+    assert page.locator('.inkGrid button').count() == 21
+    tap('inkColor', '#b34063')
+    # All twenty labels and their previews use the same CSS as the live chat.
+    items = page.locator('.inkGrid button span')
+    for mark in items.evaluate_all('els => els.map(el => el.parentElement.dataset.value)'):
+        tap('inkMark', mark)
+        assert page.locator('.inkGrid [aria-pressed="true"]').get_attribute('data-value') == mark
+        assert page.locator('q').first.evaluate("""el => {
+            const s = getComputedStyle(el);
+            return s.backgroundImage !== 'none' || s.backgroundColor !== 'rgba(0, 0, 0, 0)' ||
+                s.borderTopStyle !== 'none' || s.boxShadow !== 'none' || s.textShadow !== 'none' ||
+                s.textDecorationLine === 'underline';
+        }"""), mark
+    tap('inkMark', 'wave')
+    tap('inkTarget', 'italic')
+    page.locator('#inkHex').fill('279')
+    page.locator('#inkHex').blur()
+    assert page.locator('#inkHex').input_value() == '#227799'
+    tap('inkMark', 'frame')
+    tap('inkTarget', 'body')
+    assert page.locator('.inkGrid').count() == 0
+    page.locator('#inkPicker').evaluate("""el => {
+        el.value = '#383543';
+        el.dispatchEvent(new Event('input', {bubbles:true}));
+    }""")
+    assert page.locator('#inkHex').input_value() == '#383543'
+
+    def verify_applied():
+        assert style('.mes_text p') == 'rgb(56, 53, 67)'
+        for selector in ['.mes_text q', 'blockquote p']:
+            assert style(selector) == 'rgb(179, 64, 99)'
+        for selector in ['q', 'blockquote']:
+            assert style(selector, 'textDecorationStyle') == 'wavy'
+        for selector in ['p em', 'p i', 'q em span']:
+            assert style(selector) == 'rgb(34, 119, 153)'
+        assert style('p em', 'borderTopStyle') == 'solid'
+        for selector in ['pre i', '.fa-solid', 'a em']:
+            assert style(selector) == 'rgb(34, 17, 68)' and style(selector, 'borderTopStyle') == 'none'
+        assert page.locator('.mes_text').inner_html() == original
+
+    verify_applied()
+    tap('inkTarget', 'quote')
+    assert style('[data-example="quote"]', 'textDecorationStyle') == 'wavy'
+    assert style('[data-example="italic"]', 'borderTopStyle') == 'solid'
+    before = style('.inkPaper', 'backgroundColor')
+    tap('inkPaper')
+    assert before != style('.inkPaper', 'backgroundColor')
+    tap('panelMode')
+    assert before == style('.inkPaper', 'backgroundColor')
+    for w,h in [(320,568), (760,360), (390,844)]:
+        page.set_viewport_size({'width':w, 'height':h})
+        assert page.locator('.inkEditor *').evaluate_all('''els => els.every(el =>
+            !el.clientWidth || el.scrollWidth <= el.clientWidth + 1)''')
+        tap('inkMark', 'note')
+        if h >= 480:
+            assert page.locator('.inkPaper').bounding_box()['y'] >= page.locator('.inkBar').bounding_box()['y']
+        tap('inkMark', 'wave')
+        assert style('q', 'textDecorationStyle') == 'wavy'
+    page.locator('#themes').select_option('冬日', force=True)
+    assert style('q', 'textDecorationLine') == 'none'
+    page.locator('#themes').select_option('Test', force=True)
+    verify_applied()
+    page.reload()
+    chat()
+    page.wait_for_function('getComputedStyle(document.querySelector("q")).textDecorationStyle === "wavy"')
+    verify_applied()
+    page.locator('#jiji-wardrobe-open').tap()
+    tap('tab', 3)
+    tap('inkOpen')
+    tap('inkReset')
+    assert style('q') == 'rgb(136, 85, 51)' and style('q','textDecorationLine') == 'none'
+    assert style('p em','borderTopStyle') == 'none' and style('.mes_text p','fontSize') == size
+    tap('inkBack')
+    tap('scope', 1)
+    tap('inkOpen')
+    tap('inkMark', 'line')
+    tap('inkColor', '#237969')
+    tap('inkBack')
+    tap('scope', 0)
+    tap('inkOpen')
+    assert style('q') == 'rgb(35, 121, 105)' and style('q','textDecorationLine') == 'underline'
+    tap('inkMark', 'none')
+    assert style('q','textDecorationLine') == 'none' and style('q') == 'rgb(35, 121, 105)'
+    tap('inkMark', 'inherit')
+    tap('inkColor', 'none')
+    assert style('q','textDecorationLine') == 'underline' and style('q') == 'rgb(136, 85, 51)'
+    tap('inkColor', 'inherit')
+    assert style('q') == 'rgb(35, 121, 105)'
+    assert not errors, errors
+    page.close()
+    print('PASS color editor, quote and italic styles, persistence, resets and scope overrides')
+
+
 if __name__ == '__main__':
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'))
+        verify_ink(browser)
         verify_frame(browser)
         verify_ornaments(browser)
         for fallback in (False, True):

@@ -1,3 +1,5 @@
+import { appearance, appearanceCSS } from './text-styles.js';
+
 export const builtins = new Map([
     ['霞鹜文楷', 'wk'], ['朱雀仿宋', 'zq'],
     ['寒蝉全圆体', 'round'], ['抖音美好体', 'douyin'],
@@ -134,6 +136,18 @@ export class FontLibrary {
     }
     current(theme) { return this.choice(this.follows(theme) ? null : theme); }
     typography(theme) { return textStyle(this.prefs.typography, theme); }
+    appearance(theme) { return appearance(this.prefs.appearance, theme); }
+    async setAppearance(theme, patch) {
+        const records = this.prefs.appearance || [];
+        const next = records.filter(row => row.theme !== theme);
+        if (patch) {
+            const row = { ...records.find(r => r.theme === theme), ...patch, theme };
+            // Validate this scope alone. Never copy inherited values into a local override.
+            const values = appearance([row], theme);
+            if (Object.keys(values).length) next.push({ theme, ...values });
+        }
+        await this.save({ ...this.prefs, appearance:next });
+    }
     async setTypography(theme, patch) {
         const records = this.prefs.typography || [];
         const typography = records.filter(o => o.theme !== theme);
@@ -175,8 +189,10 @@ export class FontLibrary {
         const choices = this.prefs.choices.filter(c => !names.has(c.theme));
         const records = this.prefs.typography || [];
         const typography = records.filter(c => !names.has(c.theme));
-        if (choices.length !== this.prefs.choices.length || typography.length !== records.length) {
-            await this.save({ ...this.prefs, choices, typography });
+        const colors = this.prefs.appearance || [];
+        const appearance = colors.filter(c => !names.has(c.theme));
+        if (choices.length !== this.prefs.choices.length || typography.length !== records.length || appearance.length !== colors.length) {
+            await this.save({ ...this.prefs, choices, typography, appearance });
         }
     }
     async add(title, bytes) {
@@ -260,6 +276,6 @@ export class FontLibrary {
             {font-family:${family}!important}` : '';
         const format = (size ? `font-size:${size}px!important;` : '') + (weight ? `font-weight:${weight}!important;` : '');
         const text = format ? `${body},${body} :is(p,q,em,span,li,blockquote,div,td):not(strong *,b *,h1 *,h2 *,h3 *,h4 *,h5 *,h6 *)${normal}{${format}}` : '';
-        this.style.textContent = ui + font + text;
+        this.style.textContent = ui + font + text + appearanceCSS(body, this.appearance(theme));
     }
 }

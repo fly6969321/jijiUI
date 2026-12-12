@@ -163,3 +163,50 @@ test('退出主题预览时保留原在线字体，迟到的字库不会覆盖�
     assert.equal(f.face,original);
     assert.equal(document.fonts.size,0);
 });
+
+test('20 款装饰只生成预设样式，未配置时保留美化原样', async () => {
+    const { appearance, appearanceCSS, marks, markStyle } = await import('../text-styles.js');
+    assert.deepEqual(appearance(undefined, '春'), {});
+    assert.equal(marks.size, 20);
+    assert.equal(new Set([...marks.values()].map(([name]) => name)).size, 20);
+    assert.equal(new Set([...marks.keys()].map(markStyle)).size, 20);
+    assert.equal(markStyle('none'), '');
+    for (const id of marks.keys()) {
+        assert.match(markStyle(id), /currentColor/);
+        assert.ok(appearanceCSS('.mes_text', {italicMark:id}).includes(markStyle(id)));
+    }
+    const bad = { bodyColor:'#gggeee', italicColor:'#aaa;}body{color:red', quoteColor:'red',
+        quoteMark:'constructor', italicMark:'url(test)' };
+    assert.deepEqual(appearance([{theme:'冬', ...bad}], '冬'), {});
+    assert.equal(appearanceCSS('.mes_text', bad), '');
+    assert.equal(appearanceCSS('.mes_text', {bodyColor:'none', quoteMark:'none'}), '');
+});
+
+test('正文、引用和斜体独立保存，允许只停用本套的一项，清除时保留排版和全局选择', async () => {
+    const f = Object.create(FontLibrary.prototype);
+    f.prefs = { choices:[], typography:[{theme:null, size:20}] };
+    f.request = async () => {};
+    f.style = {};
+    const defaults = {bodyColor:'#453933', quoteColor:'#ab4261', italicColor:'#227766', quoteMark:'line', italicMark:'frame'};
+    await f.setAppearance(null, defaults);
+    await Promise.all([f.setAppearance('春',{ quoteColor:'none' }),
+        f.setAppearance('春',{ italicMark:'none' }), f.setAppearance('春',{ quoteMark:'wave' })]);
+    assert.deepEqual(f.appearance('夏'), defaults);
+    assert.deepEqual(f.appearance('春'), { ...defaults, quoteColor:'none', italicMark:'none', quoteMark:'wave' });
+    f.updateStyle('春');
+    assert.match(f.style.textContent, /wavy/);
+    assert.doesNotMatch(f.style.textContent, /#ab4261|border:1px/);
+    await f.setAppearance('春', {quoteColor:undefined});
+    await f.setAppearance(null, {quoteColor:'#654987'});
+    assert.equal(f.appearance('春').quoteColor, '#654987');
+    await f.setAppearance('春', null);
+    assert.deepEqual(f.appearance('春'), f.appearance(null));
+    assert.deepEqual(f.typography('春'), {size:20});
+    await f.setTypography(null, null);
+    await f.setAppearance('冬', {bodyColor:'#ffeedd'});
+    await f.forgetThemes(new Set(['冬']));
+    assert.deepEqual(f.appearance('冬'), {...defaults, quoteColor:'#654987'});
+    f.request = async () => { throw Error('存储失败'); };
+    await assert.rejects(f.setAppearance(null, null), /存储失败/);
+    assert.equal(f.appearance(null).quoteColor, '#654987');
+});
