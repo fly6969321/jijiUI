@@ -78,14 +78,17 @@ def check_switch_palette(page):
     # Use the actual tab as the reference, including when switching day/night.
     assert page.locator('.panel').evaluate("""panel => {
         const tab = getComputedStyle(panel.querySelector('nav .on'));
+        // Pale fills need legible ink on the white cards, not pastel text.
+        const heading = panel.querySelector('.typography .line b');
+        const accent = heading ? getComputedStyle(heading).color : tab.backgroundColor;
         const switches = [...panel.querySelectorAll('input[role="switch"]')];
         return switches.length > 0 && switches.every(input => {
             const label = getComputedStyle(input.nextElementSibling, '::after');
             const track = getComputedStyle(input).backgroundColor;
             const thumb = getComputedStyle(input, '::after').backgroundColor;
             return input.checked
-                ? track === tab.backgroundColor && label.color === track && thumb === tab.color
-                : track !== tab.backgroundColor && label.color !== tab.backgroundColor;
+                ? track === tab.backgroundColor && label.color === accent && thumb === tab.color
+                : track !== tab.backgroundColor && label.color !== accent;
         });
     }""")
 
