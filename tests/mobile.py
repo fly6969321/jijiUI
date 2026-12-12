@@ -74,11 +74,11 @@ def serve(route):
     route.abort()
 
 
-def check_switch_palette(page):
-    # Use the actual tab as the reference, including when switching day/night.
-    assert page.locator('.panel').evaluate("""panel => {
+def check_switch_palette(page, moon_stroke=None):
+    # Font controls use the moon outline. Other switches match the selected tab.
+    assert page.locator('.panel').evaluate("""(panel, moonStroke) => {
         const tab = getComputedStyle(panel.querySelector('nav .on'));
-        // Pale fills need legible ink on the white cards, not pastel text.
+        const activeFill = moonStroke || tab.backgroundColor;
         const heading = panel.querySelector('.typography .line b');
         const accent = heading ? getComputedStyle(heading).color : tab.backgroundColor;
         const knob = heading ? 'rgb(255, 255, 255)' : tab.color;
@@ -88,10 +88,10 @@ def check_switch_palette(page):
             const track = getComputedStyle(input).backgroundColor;
             const thumb = getComputedStyle(input, '::after').backgroundColor;
             return input.checked
-                ? track === tab.backgroundColor && label.color === accent && thumb === knob
-                : track !== tab.backgroundColor && label.color !== accent;
+                ? track === activeFill && label.color === accent && thumb === knob
+                : track !== activeFill && label.color !== accent;
         });
-    }""")
+    }""", moon_stroke)
 
 
 def check_sliders(page):
@@ -384,30 +384,32 @@ def verify(browser, fallback):
     assert '得意黑' in page.locator('.fontStatus').inner_text()
     use_font('霞鹜文楷')
 
-    # The moon fill stays the reference even after the mode button becomes a sun.
-    moon_fill = mode.locator('svg').evaluate('el => getComputedStyle(el).fill')
+    # Read the actual moon path before switching the icon to the sun.
+    moon_fill, moon_stroke = mode.locator('svg path').evaluate(
+        'el => [getComputedStyle(el).fill, getComputedStyle(el).stroke]')
+    assert moon_stroke == 'rgb(101, 73, 156)'
     assert moon_fill == 'rgb(200, 181, 247)'
     for dark in (False, True):
         assert panel.evaluate("el => el.classList.contains('dark')") == dark
-        assert panel.evaluate('''(root, expected) => {
+        assert panel.evaluate('''(root, [expected, stroke]) => {
             const tab = getComputedStyle(root.querySelector('nav .on'));
             const rows = ['.fontList .segments .on', '.type.active'];
             const marker = getComputedStyle(root.querySelector('.catalog .on'), '::after');
             const sliders = [...root.querySelectorAll('.typography input[type="range"]')];
-            if (sliders.length !== 2 || !sliders.every(el => getComputedStyle(el).backgroundImage.includes(expected))) return false;
+            if (sliders.length !== 2 || !sliders.every(el => getComputedStyle(el).backgroundImage.includes(stroke))) return false;
             return tab.backgroundColor === expected && marker.backgroundColor === expected && rows.every(selector => {
                 const row = root.querySelector(selector);
                 return getComputedStyle(row).backgroundColor === expected &&
                     [row, ...row.querySelectorAll('b,.sample,.status')].every(e => getComputedStyle(e).color === tab.color);
             });
-        }''', moon_fill)
+        }''', [moon_fill, moon_stroke])
         tap('panelMode')
     assert not controls.first.is_checked() and not controls.last.is_checked()
     toggle(0)
     assert controls.first.is_checked() and not controls.last.is_checked()
-    check_switch_palette(page)
+    check_switch_palette(page, moon_stroke)
     tap('panelMode')
-    check_switch_palette(page)
+    check_switch_palette(page, moon_stroke)
     tap('panelMode')
     assert 'font-family' not in page.locator('#jiji-font-styles').text_content()
     toggle(0)
@@ -430,7 +432,7 @@ def verify(browser, fallback):
     tap('scope', 0)
     toggle(0)
     assert controls.first.is_checked() and controls.last.is_checked()
-    check_switch_palette(page)
+    check_switch_palette(page, moon_stroke)
     assert 'JijiWardrobe' not in family('#chat .mes_text p')
     assert all(family(selector) == name for selector, name in original_ui.items())
     toggle(0)
