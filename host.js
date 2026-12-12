@@ -1,7 +1,7 @@
 import { getThemeObject } from '/scripts/power-user.js';
 import { getCurrentUserHandle } from '/scripts/user.js';
 import { is_send_press, saveSettings } from '/script.js';
-import { avatarCSS, diskKey, prepareFiles, removeReferences, transition } from './core.js';
+import { SIDES, avatarSelector, avatarCSS, diskKey, prepareFiles, removeReferences, transition } from './core.js';
 import { FontLibrary } from './fonts.js';
 
 export const context = () => globalThis.SillyTavern.getContext();
@@ -37,10 +37,42 @@ function css(id) {
     return node;
 }
 
+// Some themes stretch .avatar across the message and center a much smaller
+// picture inside it. Measure the picture, not the entire row, in that layout.
+function measureAvatar(face) {
+    const image = face.querySelector('img');
+    const box = face.getBoundingClientRect(), photo = image?.getBoundingClientRect();
+    const useImage = !!photo?.width && !!photo.height && (
+        Math.abs(box.width - photo.width) > 3 || Math.abs(box.height - photo.height) > 3 ||
+        Math.abs(box.left - photo.left) > 3 || Math.abs(box.top - photo.top) > 3);
+    const target = useImage ? image : face;
+    const width = (useImage ? photo : box).width;
+    if (!width) return null;
+    const style = getComputedStyle(target), faceStyle = getComputedStyle(face);
+    const [ox, oy] = style.transformOrigin.split(' ').map(parseFloat);
+    return {
+        face, image:useImage, width,
+        matrix:style.transform === 'none' ? '' : style.transform,
+        faceMatrix:faceStyle.transform === 'none' ? '' : faceStyle.transform,
+        translated:!!faceStyle.translate && faceStyle.translate !== 'none',
+        dx:target.offsetWidth / 2 - ox, dy:target.offsetHeight / 2 - oy,
+    };
+}
+
+function avatarBase(side) {
+    // Some layouts suppress the opening message's avatar.
+    for (const face of document.querySelectorAll(avatarSelector(side))) {
+        const base = measureAvatar(face);
+        if (base) return base;
+    }
+    return null;
+}
+
 export class Wardrobe {
     constructor() {
         this.state = context().extensionSettings.jijiWardrobe ??= { links: [], profiles: [], previous: null };
         this.avatarStyle = css('jiji-avatar-styles');
+        this.bases = {};
         this.fonts = new FontLibrary(getCurrentUserHandle(), css('jiji-font-styles'));
         this.pending = new Set();
         this.removed = new Set();
@@ -99,11 +131,31 @@ export class Wardrobe {
         this.applyAvatar();
         this.save();
     }
-    applyAvatar() { this.avatarStyle.textContent = avatarCSS(this.effective()); }
+    avatarWidth(side) {
+        return this.bases[side]?.width || avatarBase(side)?.width ||
+            parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--avatar-base-width')) || 50;
+    }
+    applyAvatar(refresh = false) {
+        const profile = this.effective();
+        const sides = SIDES.filter(side => profile?.[side]);
+        if (!sides.length) {
+            this.bases = {};
+            this.avatarStyle.textContent = '';
+            return;
+        }
+        if (refresh || sides.some(side => !this.bases[side]?.face.isConnected)) {
+            // Measure once in the untouched theme, never against our previous
+            // scale. Disable transitions for this layout read and reuse it while dragging.
+            this.avatarStyle.textContent = '#chat#chat .mesAvatarWrapper .avatar,#chat#chat .mesAvatarWrapper .avatar img{transition:none!important}';
+            this.bases = {};
+            for (const side of sides) this.bases[side] = avatarBase(side);
+        }
+        this.avatarStyle.textContent = avatarCSS(profile, this.bases);
+    }
     sync(force = false) {
         if (!force && this.lastTheme === active()) return;
         this.lastTheme = active();
-        this.applyAvatar();
+        this.applyAvatar(true);
         this.fonts.apply(active()).then(() => this.onFontUpdate?.())
             .catch(() => globalThis.toastr?.warning('叽叽主题 · 字体加载失败，请在字体库重新选择'));
         this.onUpdate();
@@ -131,6 +183,25 @@ export class Wardrobe {
         });
         select().addEventListener('change', () => queueMicrotask(() => this.sync()));
         new MutationObserver(() => this.sync()).observe(select(), { childList: true });
+        // A saved theme can activate before its first message has been rendered.
+        const chat = document.getElementById('chat');
+        if (chat) {
+            new MutationObserver(() => {
+                const profile = this.effective();
+                if (SIDES.some(side => profile?.[side] && !this.bases[side]?.face.isConnected)) this.applyAvatar(true);
+            }).observe(chat, { childList:true });
+            chat.addEventListener('load', e => {
+                const face = e.target.closest?.('.mesAvatarWrapper .avatar');
+                if (!face) return;
+                const side = face.closest('.mes')?.getAttribute('is_user') === 'true' ? 'user' : 'bot';
+                if (this.effective()?.[side] && (!this.bases[side] || this.bases[side].face === face)) this.applyAvatar(true);
+            }, true);
+        }
+        let resizeFrame;
+        window.addEventListener('resize', () => {
+            cancelAnimationFrame(resizeFrame);
+            resizeFrame = requestAnimationFrame(() => this.applyAvatar(true));
+        });
         this.sync(true);
     }
     async palettes() {

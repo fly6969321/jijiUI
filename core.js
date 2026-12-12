@@ -112,22 +112,40 @@ export function clamp(field, n) {
     return Math.max(min, Math.min(max, Math.round(Number(n) || 0)));
 }
 
-export function avatarCSS(profile) {
+export const avatarSelector = side =>
+    `#chat .mes[is_user="${side === 'user'}"]:not([is_system="true"]) .mesAvatarWrapper .avatar`;
+
+export function avatarCSS(profile, bases = {}) {
     return SIDES.map(side => {
         const item = profile?.[side];
         if (!item) return '';
-        // Keep swipe controls, message numbers and the rest of the avatar column stationary.
-        const wrapper = `#chat#chat .mes[is_user="${side === 'user'}"]:not([is_system="true"]) .mesAvatarWrapper`;
-        const size = item.size == null ? null : clamp('size', item.size) + 'px';
+        const face = avatarSelector(side).replace('#chat', '#chat#chat');
+        const base = bases[side];
         const x = clamp('x', item.x), y = clamp('y', item.y);
-        const box = size ? `width:${size}!important;height:${size}!important;min-width:${size}!important;min-height:${size}!important;max-width:${size}!important;max-height:${size}!important;` : '';
-        const pos = x || y ? `translate:${x}px ${y}px!important;` : '';
-        return [
-            size && `${wrapper}{--avatar-base-width:${size}!important;--avatar-base-height:${size}!important}`,
-            size && `${wrapper} .avatar img{${box}object-fit:cover!important}`,
-            (size || pos) && `${wrapper} .avatar{${box}${pos}}`,
-        ].filter(Boolean).join('\n');
-    }).join('\n');
+        const rules = [];
+        // A theme may already use translate to center the avatar. Keep it intact.
+        let move = '';
+        if (x || y) {
+            if (base?.translated) move = `translate(${x}px,${y}px) `;
+            else rules.push(`${face}{translate:${x}px ${y}px!important;transition:none!important}`);
+        }
+        // Compose the scale AFTER the original transform. This leaves the theme's
+        // translation, layout width, frame, message column and text wrapping alone.
+        const ratio = item.size != null && base?.width ? clamp('size', item.size) / base.width : 1;
+        const scale = Math.abs(ratio - 1) > 0.00001;
+        if (move && (!scale || base.image)) {
+            rules.push(`${face}{transform:${move}${base.faceMatrix}!important;transition:none!important}`);
+        }
+        if (scale) {
+            const target = base.image ? face + ' img' : face;
+            const shift = base.image ? '' : move;
+            // Compensate for non-central transform-origin without changing the theme's pivot.
+            const dx = base.dx * (1 - ratio), dy = base.dy * (1 - ratio);
+            const center = dx || dy ? `translate(${dx}px,${dy}px) ` : '';
+            rules.push(`${target}{transform:${shift}${base.matrix} ${center}scale(${ratio})!important;transition:none!important}`);
+        }
+        return rules.join('\n');
+    }).filter(Boolean).join('\n');
 }
 
 // Retain the initial unbound theme across A → B → group transitions. A user's

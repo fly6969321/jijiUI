@@ -44,9 +44,12 @@ test('超长中文名在写入前截短',()=>{
 });
 test('头像移动不改宽高，独立控制两侧，排除系统消息',()=>{
     assert.doesNotMatch(avatarCSS({bot:{x:2}}),/width:/);
-    const css = avatarCSS({bot:{size:10, x:-20, y:14},user:{size:300}});
-    assert.match(css,/is_user="false".*width:16px/);
-    assert.match(css,/is_user="true".*width:160px/);
+    const bot = { width:50, dx:0, dy:0, matrix:'matrix(1, 0, 0, 1, -25, 0)' };
+    const user = { width:80, dx:0, dy:0, matrix:'', image:true };
+    const css = avatarCSS({bot:{size:10, x:-20, y:14},user:{size:300}}, { bot, user });
+    assert.doesNotMatch(css,/width|height|--avatar-base/);
+    assert.match(css,/is_user="false".*matrix\(1, 0, 0, 1, -25, 0\) scale\(0\.32\)/);
+    assert.match(css,/is_user="true".*\.avatar img.*scale\(2\)/);
     assert.match(css,/translate:-20px 14px/);
     assert.match(css,/:not\(\[is_system="true"\]\)/);
     assert.equal(avatarCSS(null).trim(),'');

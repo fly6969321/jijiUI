@@ -42,6 +42,28 @@ test('快速调整后保留两项排版，清除本套和删除主题不影响�
     assert.equal(f.current('冬'),'霞鹜文楷');
 });
 
+test('跟随全局保留本套字体，不回退旧版单独设置，关闭后可使用美化原字体', async () => {
+    const f = Object.create(FontLibrary.prototype);
+    f.prefs = { choices:[{theme:null,name:'霞鹜文楷'},{theme:'冬',name:'得意黑'}] };
+    f.request = async () => {};
+    assert.equal(f.follows('冬'), false);
+    assert.equal(f.follows('夏'), true);
+    await f.followGlobal('冬',true);
+    assert.equal(f.current('冬'),'霞鹜文楷');
+    await f.setChoice(null,{name:'俐方体'});
+    assert.equal(f.current('冬'),'俐方体');
+    await f.followGlobal('冬',false);
+    assert.equal(f.current('冬'),'得意黑');
+    await f.followGlobal('夏',false);
+    assert.equal(f.current('夏'),'');
+    assert.equal(f.current(null),'俐方体');
+    await f.followGlobal('夏',true);
+    assert.equal(f.current('夏'),'俐方体');
+    await f.setChoice('夏',{name:'芫荽'});
+    assert.equal(f.follows('夏'),false);
+    assert.equal(f.current('夏'),'芫荽');
+});
+
 test('在线预览与正文复用一次请求，离开列表后保留正文并允许失败重试', async t => {
     const sheets = new Set();
     let offline = true;

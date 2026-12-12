@@ -117,8 +117,14 @@ export class FontLibrary {
             tx.onabort = () => reject(tx.error || Error('写入失败'));
         });
     }
-    choice(theme) { return this.prefs.choices.find(x => x.theme === theme)?.name || ''; }
-    current(theme) { return this.choice(theme) || this.choice(null); }
+    record(theme) { return this.prefs.choices.find(x => x.theme === theme); }
+    follows(theme) {
+        const item = this.record(theme);
+        // Before 1.2.2 a missing entry meant inherit, a named entry meant local.
+        return theme !== null && (!item || item.follow === true);
+    }
+    choice(theme) { return this.follows(theme) ? '' : this.record(theme)?.name || ''; }
+    current(theme) { return this.choice(this.follows(theme) ? null : theme); }
     typography(theme) { return textStyle(this.prefs.typography, theme); }
     async setTypography(theme, patch) {
         const records = this.prefs.typography || [];
@@ -137,10 +143,17 @@ export class FontLibrary {
             throw error;
         }
     }
-    async choose(theme, name) {
+    async setChoice(theme, record) {
         const choices = this.prefs.choices.filter(x => x.theme !== theme);
-        if (name) choices.push({ theme, name });
+        if (record) choices.push({ ...record, theme });
         await this.save({ ...this.prefs, choices });
+    }
+    async followGlobal(theme, follow) {
+        if (theme === null) return;
+        const name = this.record(theme)?.name || '';
+        // Preserve the local face while following. An explicit empty local
+        // choice means the original theme font, even if a global face exists.
+        await this.setChoice(theme, follow && !name ? null : { name, follow });
     }
     async forgetThemes(names) {
         await this.ready;

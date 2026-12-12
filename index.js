@@ -1,5 +1,5 @@
 import { Wardrobe, context, active, names, card } from './host.js';
-import { clamp, keyOf, LIMITS } from './core.js';
+import { avatarSelector, clamp, keyOf, LIMITS } from './core.js';
 import { builtins, online, fontURL, requestOnline, typeFields } from './fonts.js';
 
 const paths = {
@@ -15,7 +15,9 @@ const icon = (id, size = 18) => `<svg width="${size}" height="${size}" viewBox="
 const esc = s => String(s ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
 const btn = (id, label, cls = '', extra = '') => `<button type="button" class="${cls}" data-do="${id}" ${extra}>${label}</button>`;
 const data = s => `data-value="${esc(s)}"`;
-const toggle = (id, label, on) => `<label class="switch">${label}<input type="checkbox" data-toggle="${id}" ${on ? 'checked' : ''}></label>`;
+const toggle = (id, label, on) => `<label class="switch"><span>${label}</span>
+    <span class="switchControl"><input type="checkbox" role="switch" data-toggle="${id}" ${on ? 'checked' : ''}>
+    <span aria-hidden="true" class="switchState"></span></span></label>`;
 const mark = size => `<img class="jj-theme-icon" alt="" src="${esc(new URL('./icon.png', import.meta.url).href)}" width="${size}" height="${size}" draggable="false">`;
 const tabs = ['美化库','角色绑定','头像','字体库'];
 const sample = '月色落在窗前';
@@ -37,7 +39,7 @@ class Panel {
         document.body.append(host);
         this.root = host.attachShadow({ mode: 'open' });
         this.$ = sel => this.root.querySelector(sel);
-        this.root.innerHTML = `<link rel="stylesheet" href="${esc(new URL('./panel.css?v=1.2.1', import.meta.url).href)}">
+        this.root.innerHTML = `<link rel="stylesheet" href="${esc(new URL('./panel.css?v=1.2.2', import.meta.url).href)}">
           <div class="layer" hidden><section class="panel" role="dialog" aria-label="叽叽主题" tabindex="-1">
             <header>${mark(42)}<h1>叽叽主题</h1>
               <span class="headerNote"></span>${btn('close',icon('close',22),'square','aria-label="关闭"')}</header>
@@ -68,6 +70,7 @@ class Panel {
         });
         this.layer.addEventListener('input', e => {
             const el = e.target;
+            if (el.id === 'bindQuery') this.drawBindingRows(el.value);
             if (el.id === 'query') {
                 this.query = el.value;
                 this.limit = 60;
@@ -249,18 +252,31 @@ class Panel {
     chooseCard(avatar) {
         const c = Object.values(context().characters).find(x => x?.avatar === avatar);
         if (!c) throw Error('角色卡已变化，请重新打开');
+        this.notice('');
         this.target = avatar;
         const link = this.app.link(avatar);
-        const current = active();
-        const items = names().sort((a,b) => Number(b === current) - Number(a === current));
         this.page = `<div class="pageTitle">为「${esc(c.name)}」选择美化</div>
-            <small class="subtitle">${esc(avatar)}</small><div class="scroll rows">
-            ${items.map(n => btn('bind',`<span class="info"><b>${esc(n)}</b>${n === active() ? '<small>当前美化</small>' : ''}</span>${n === link ? icon('tick') : ''}`,'row '+(n===link?'active':''),data(n))).join('')}</div>
+            <small class="subtitle">${esc(avatar)}</small>
+            <div class="tools bindTools"><label class="search">${icon('search')}<input id="bindQuery" type="search" aria-label="搜索主题名称" placeholder="搜索主题名称" autocomplete="off"></label></div>
+            <div class="scroll rows"></div>
             <footer>${btn('back','返回','soft grow')}${link ? btn('bind','解除绑定','danger grow',data('')) : ''}</footer>`;
         this.draw();
+        this.drawBindingRows('');
     }
-    avatarSelector() {
-        return `#chat .mes[is_user="${this.side === 'user'}"]:not([is_system="true"]) .mesAvatarWrapper .avatar`;
+    drawBindingRows(query) {
+        const terms = keyOf(query.trim()).split(/\s+/);
+        const current = active(), link = this.app.link(this.target);
+        const items = names().filter(name => {
+            const text = keyOf(name);
+            return terms.every(term => text.includes(term));
+        }).sort((a,b) => Number(b === current) - Number(a === current));
+        // Keep the input mounted during Chinese IME composition.
+        const list = this.$('.rows');
+        list.innerHTML = items.map(name => btn('bind',
+            `<span class="info"><b>${esc(name)}</b>${name === current ? '<small>当前美化</small>' : ''}</span>${name === link ? icon('tick') : ''}`,
+            'row '+(name === link ? 'active' : ''),data(name))).join('') ||
+            '<div class="empty">没有匹配的主题，换个关键词试试</div>';
+        list.scrollTop = 0;
     }
     locateAvatar() {
         const chat = document.getElementById('chat');
@@ -271,7 +287,9 @@ class Panel {
         const bottom = Math.min(area.bottom, this.dockTop ? innerHeight : panel.top);
         const center = (top + bottom) / 2;
         let nearest;
-        for (const face of document.querySelectorAll(this.avatarSelector())) {
+        for (const box of document.querySelectorAll(avatarSelector(this.side))) {
+            const photo = box.querySelector('img');
+            const face = photo?.offsetWidth ? photo : box;
             const rect = face.getBoundingClientRect();
             if (!rect.height || !rect.width || getComputedStyle(face).visibility === 'hidden') continue;
             const offset = rect.top + rect.height / 2 - center;
@@ -290,8 +308,7 @@ class Panel {
         const mine = this.side === 'user', current = card();
         const personal = !!current && !!this.app.profile(current.avatar);
         const p = this.app.effective()?.[this.side] || {};
-        const face = document.querySelector(this.avatarSelector());
-        const width = face?.offsetWidth || parseInt(getComputedStyle(document.documentElement).getPropertyValue('--avatar-base-width')) || 50;
+        const width = this.app.avatarWidth(this.side);
         const labels = { size:'大小', x:'左右', y:'上下' };
         const sliders = Object.entries(LIMITS).map(([field,[min,max]]) => {
             const value = clamp(field,p[field] ?? (field === 'size' ? width : 0));
@@ -395,7 +412,8 @@ class Panel {
     fontPage() {
         const f = this.fonts;
         if (f.error) return `<div class="empty">${esc(f.error)}</div>`;
-        const choice = f.choice(this.global ? null : active());
+        const follow = !this.global && f.follows(active());
+        const choice = f.current(this.global ? null : active());
         const current = f.active;
         if (!this.samples) {
             this.samples = true;
@@ -411,7 +429,7 @@ class Panel {
                 '<small>本机导入</small>';
             const checked = choice === name;
             return btn(this.multi ? 'pick' : 'useFont', (this.multi ? this.check(name) : '') +
-                `<span class="info"><b>${esc(name)}</b>${sub}</span>${this.multi ? '' : `<span class="status">${checked ? icon('tick',15)+'已选' : '使用'}</span>`}`,
+                `<span class="info"><b>${esc(name)}</b>${sub}</span>${this.multi ? '' : `<span class="status">${checked ? icon('tick',15)+(follow ? '全局' : '已选') : '使用'}</span>`}`,
                 'row type '+(checked ? 'active ' : '')+(family || remote ? '' : 'noSample'),data(name));
         };
         const remote = this.online && !this.multi;
@@ -425,13 +443,13 @@ class Panel {
             ${this.multi ? '<div class="pageTitle">选择要删除的本机字体</div>' : `
             <div class="segments">${btn('scope','本套美化',this.global?'':'on',data(0))}${btn('scope','全局默认',this.global?'on':'',data(1))}</div>
             <div class="preview"><div class="line"><small class="grow">生效中 · ${esc(current || '美化原字体')}</small>
-            ${btn('useFont',this.global?'清除默认':'跟随全局','plain',data('')+(choice?'':' disabled'))}</div>
+            ${this.global ? btn('useFont','清除默认','plain',data('')+(choice?'':' disabled')) : toggle('follow','跟随全局',follow)}</div>
             <div class="sentence" style="${sampleStyle}">月色落在窗前，风翻过一页书。</div>
-            <small>${this.global ? '已有单独设置的美化会保留对应选项。' : '本套设置优先于全局默认。'}</small></div>
+            ${toggle('whole','界面也使用所选字体',f.prefs.whole)}</div>
             <div class="typography"><div class="line"><b class="grow">正文排版</b>
             ${btn('resetType',icon('reset',15)+'还原排版','plain')}</div>${this.typeControls(format)}
             <small>字号单位为像素，部分字体只有常规和粗体两档。</small></div>
-            ${toggle('whole','界面也使用所选字体',f.prefs.whole)}${switcher}`}
+            ${switcher}`}
             ${remote ? '<small class="onlineNote">ZeoSeven 联网预览，点「使用」才会替换正文。</small>' : ''}
             ${!remote && f.names.length ? '<div class="section">本机字体</div>'+f.names.map(row).join('') : ''}
             ${this.multi ? '' : (!remote && f.names.length ? '<div class="section">随包字体</div>' : '')+Array.from((remote ? online : builtins).keys(),row).join('')}
@@ -492,6 +510,20 @@ class Panel {
         this.notice('');
         this.draw(true);
     }
+    async changeFont(target, update) {
+        this.wait('正在加载字体…');
+        await this.fonts.ready;
+        const old = this.fonts.record(target);
+        try {
+            await update();
+            await this.applyFont();
+        } catch (err) {
+            if (this.fonts.record(target) !== old) await this.fonts.setChoice(target, old);
+            this.draw(true);
+            throw err;
+        }
+        if (target === null && !this.fonts.follows(active())) this.notice('全局默认已更新，本套美化有单独设置');
+    }
     async change(el) {
         if (el.files?.length) {
             const files = [...el.files];
@@ -508,6 +540,10 @@ class Panel {
             this.report(`已导入 ${files.length - failures.length} 款字体`,'在「本机字体」中点选即可使用。',failures);
         }
         switch (el.dataset.toggle) {
+            case 'follow': {
+                const theme = active();
+                return this.changeFont(theme, () => this.fonts.followGlobal(theme, el.checked));
+            }
             case 'personal': this.app.setPersonal(el.checked); this.draw(); break;
             case 'auto':
                 this.app.state.paused = !el.checked;
@@ -591,19 +627,8 @@ class Panel {
                 this.fonts.updateStyle(active()); this.draw(true); break;
             case 'fontImport': this.$('#fontFiles').click(); break;
             case 'useFont': {
-                this.wait('正在加载字体…');
-                await this.fonts.ready;
                 const target = this.global ? null : active();
-                const old = this.fonts.choice(target);
-                await this.fonts.choose(target,v);
-                try { await this.applyFont(); }
-                catch (err) {
-                    await this.fonts.choose(target,old);
-                    await this.applyFont();
-                    throw err;
-                }
-                if (this.global && this.fonts.choice(active())) this.notice('全局默认已更新，本套美化有单独设置');
-                break;
+                return this.changeFont(target, () => this.fonts.setChoice(target, v ? {name:v} : null));
             }
         }
     }

@@ -81,12 +81,16 @@ footer.importBar { margin:0 var(--pad); padding:0 0 2px; min-height:47px; }
 .importBar small { font-size:11px; text-align:right; }
 .tip { justify-content:space-between; font-size:13px; padding-inline:var(--pad); }
 .notice { margin:6px var(--pad); background:var(--soft); border-radius:10px; font-size:13px; padding:9px 10px; overflow-wrap:anywhere; max-height:90px; overflow:auto; }
-.switch { justify-content:space-between; min-height:46px; font-size:14px; cursor:pointer; overflow-wrap:anywhere; }
+.switch { justify-content:space-between; min-height:42px; font-size:14px; cursor:pointer; overflow-wrap:anywhere; touch-action:manipulation; }
 .tools + .switch { margin:-3px var(--pad) 6px; }
-.switch input { appearance:none; -webkit-appearance:none; width:42px; flex-shrink:0; height:25px; background:var(--muted); border-radius:18px; padding:3px; cursor:pointer; }
-.switch input:checked { background:var(--green); }
-.switch input::after { content:''; display:block; background:var(--paper); height:19px; width:19px; border-radius:50%; }
-.switch input:checked::after { transform:translateX(17px); }
+.switchControl { display:inline-flex; gap:6px; align-items:center; flex:none; }
+.switch input { appearance:none; -webkit-appearance:none; width:32px; height:18px; background:#9ca6a3; border:0; border-radius:12px; padding:2px; cursor:pointer; }
+.switch input::after { content:''; display:block; background:white; height:14px; width:14px; border-radius:50%; box-shadow:0 1px 2px #0002; }
+.switchState { order:-1; color:var(--muted); font-size:12px; font-weight:600; }
+.switchState::after { content:'关'; }
+.switch input:checked { background:#18805b; }
+.switch input:checked::after { transform:translateX(14px); }
+.switch input:checked + .switchState::after { content:'开'; color:var(--green); }
 .segments { background:var(--soft); border-radius:13px; padding:4px; gap:4px; }
 .segments button { flex:1; color:var(--muted); padding:0 6px; min-height:36px; border-radius:10px; }
 .segments .on { background:var(--card); color:var(--green); box-shadow:0 1px 4px #192d2114; }
@@ -100,17 +104,20 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--green); }
 .slider input { width:0; flex:1; accent-color:var(--green); height:40px; cursor:pointer; touch-action:none; }
 .tune > small { display:block; padding:4px 0; }
 .warning { color:var(--rust); }
-.preview { margin-top:12px; border-radius:15px; background:var(--soft); padding:4px 14px 13px; }
+.preview { margin-top:12px; border-radius:15px; background:var(--soft); padding:3px 13px 1px; }
 .preview .line { justify-content:space-between; }
-.preview button { font-size:13px; }
-.sentence { font-size:19px; margin:1px 0 5px; overflow-wrap:anywhere; }
+.preview button,.preview .switch { font-size:13px; }
+.preview .line .switch { gap:7px; }
+.preview > .switch { border-top:1px solid var(--rule); }
+.sentence { font-size:19px; margin:1px 0 10px; overflow-wrap:anywhere; }
 .sample { font-weight:400; font-size:20px; margin-top:3px; }
 .row.type { padding-block:7px; min-height:62px; line-height:1.25; }
 .type b { color:var(--muted); font-size:12px; }
 .section { font-size:13px; font-weight:600; color:var(--green); padding:9px 0; }
 .caption { display:block; margin:12px auto; }
 .pageTitle { font-size:18px; font-weight:650; overflow-wrap:anywhere; padding:14px var(--pad) 8px; }
-.subtitle { padding:0 var(--pad) 15px; }
+.subtitle { padding:0 var(--pad) 6px; }
+.bindTools { padding-block:5px 9px; }
 .review p { margin:4px 0 16px; white-space:pre-line; line-height:1.75; }
 .review { font-size:14px; overflow-wrap:anywhere; }
 .review div { padding:11px 0; border-bottom:1px solid var(--rule); }
@@ -132,8 +139,13 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--green); }
   header { padding-block:0; }
   .tune { padding-block:4px; }
   .slider { min-height:42px; }
+  .screen:has(.bindTools) .pageTitle { padding-block:4px; font-size:16px; }
+  .bindTools { padding-block:0 4px; }
+  .bindTools + .rows + footer { padding-block:4px; }
 }
 @media(prefers-color-scheme:dark) {
+  .switch input:not(:checked) { background:#65716e; }
+  .switch input:checked { background:#24ab7b; }
   .panel { color-scheme:dark; --paper:#162421; --ink:#eef3ec; --muted:#adc1b9; --rule:#3a4945; --green:#97ddbd; --soft:#263e36; --card:#1f302c; --pink:#4d302e; --rust:#f6afa3; }
 }
 
