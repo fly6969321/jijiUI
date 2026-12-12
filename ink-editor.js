@@ -1,5 +1,6 @@
-import { effectiveInk, frames, marks, markStyle } from './text-styles.js';
+import { brushColor, effectiveInk, frames, marks, markStyle } from './text-styles.js';
 import { lettering } from './lettering.js';
+import { originalColor } from './palette.js';
 
 const targets = { body:'正文', quote:'引用', italic:'斜体' };
 const swatches = [
@@ -27,7 +28,11 @@ export function inkEditor(key, global, icon, page) {
     const range = (id, name, max) => `<label class="inkRange"><span>${name}</span><span class="inkTrack">
         <input type="range" id="ink${id}" aria-label="${label}${name}" min="0" max="${max}" step="1"></span>
         <output id="ink${id}Text" for="ink${id}"></output></label>`;
-    const palette = `<div class="inkPalette">
+    const palette = `<div class="segments inkLayers" role="group" aria-label="${label}调色对象" hidden>
+            ${action('Layer','Color','<span class="inkDot"></span>字色')}
+            ${action('Layer','BrushColor','<span class="inkDot"></span>手涂底色')}
+        </div>
+        <div class="inkPalette">
         <div class="inkLine">
             <input type="color" aria-label="选择${label}颜色" id="inkPicker">
             <input type="text" id="inkHex" aria-label="${label}色号" spellcheck="false" autocomplete="off" maxlength="9" placeholder="原色">
@@ -66,21 +71,47 @@ export function paintEditor(root, target, values, own, alternate, palette) {
     const paper = root.querySelector('.inkPaper');
     paper.classList.toggle('alternate', alternate);
     for (const key of Object.keys(targets)) {
-        const color = effectiveInk(values[key+'Mark'],values[key+'Color']);
+        const mark = values[key+'Mark'];
+        const color = effectiveInk(mark, values[key+'Color']) ||
+            (mark === 'brush' ? originalColor(key, root.closest('.dark')) : '');
         const sample = paper.querySelector(`[data-example="${key}"]`);
-        sample.style.cssText = markStyle(values[key+'Mark'], color);
+        sample.style.cssText = markStyle(mark, color, values[key+'BrushColor']);
         const dot = root.querySelector(`[data-do="inkTarget"][data-value="${key}"] .inkDot`);
         dot.style.backgroundColor = sample.style.color = color;
     }
-    const field = palette ? 'Color' : 'Mark';
-    const prop = target + field;
-    const choice = own?.[prop] ?? (root.querySelector(`[data-do="ink${field}"][data-value="inherit"]`) ? 'inherit' : 'none');
-    if (palette) {
-        const id = values[target+'Mark'];
-        root.querySelector('[data-do="inkColor"][data-value="none"]').textContent = lettering.has(id) ? '款式色' : '原色';
-        palette.sync(effectiveInk(id,values[prop]));
+    const id = values[target+'Mark'];
+    const fill = brushColor(values[target+'BrushColor']);
+    const text = paper.querySelector(`[data-example="${target}"]`).style.color;
+    const brush = root.querySelector('[data-do="inkMark"][data-value="brush"] span');
+    if (brush) {
+        brush.style.cssText = markStyle('brush', '', fill);
+        if (id === 'brush') brush.style.color = text;
     }
-    for (const item of root.querySelectorAll(`[data-do="ink${field}"]:not(.inkSwatches button)`)) {
+    if (palette) {
+        const layers = root.querySelector('.inkLayers');
+        layers.hidden = id !== 'brush';
+        // Open the brush palette on the backing. Other styles edit only the text.
+        palette.field = layers.hidden ? 'Color' : palette.field || 'BrushColor';
+        for (const button of layers.querySelectorAll('button')) {
+            const selected = button.dataset.value === palette.field;
+            button.classList.toggle('on', selected);
+            button.setAttribute('aria-pressed', String(selected));
+            button.querySelector('.inkDot').style.backgroundColor = button.dataset.value === 'Color' ? text : fill;
+        }
+        const backing = palette.field === 'BrushColor';
+        const label = targets[target] + (backing ? '手涂底色' : '字色');
+        root.querySelector('#inkPicker').setAttribute('aria-label', '选择' + label);
+        root.querySelector('#inkHex').setAttribute('aria-label', label + '色号');
+        root.querySelector('#inkHue').setAttribute('aria-label', label + '色相');
+        root.querySelector('#inkAlpha').setAttribute('aria-label', label + '不透明度');
+        root.querySelector('[data-do="inkColor"][data-value="none"]').textContent =
+            backing ? '初始色' : lettering.get(id)?.[2] ? '款式色' : '原色';
+        palette.sync(backing ? fill : effectiveInk(id, values[target+'Color']));
+    }
+    const action = palette ? 'Color' : 'Mark';
+    const prop = target + (palette?.field || 'Mark');
+    const choice = own?.[prop] ?? (root.querySelector(`[data-do="ink${action}"][data-value="inherit"]`) ? 'inherit' : 'none');
+    for (const item of root.querySelectorAll(`[data-do="ink${action}"]:not(.inkSwatches button)`)) {
         item.setAttribute('aria-pressed',String(item.dataset.value === choice));
     }
 }

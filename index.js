@@ -5,7 +5,7 @@ import { builtins, online, fontURL, requestOnline, typeFields } from './fonts.js
 import { inkEditor, paintEditor } from './ink-editor.js';
 import { bindPalette } from './palette.js';
 
-const version = '1.4.2';
+const version = '1.4.3';
 const paths = {
     paper:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 2v20M9 3v18M6 5v14M4 7v10',
     palette:'M12 3a9.5 9.5 0 0 0 0 19c2.8 0 3.6-1.6 2.6-3.6-.9-1.8.2-3.4 2-3.4h1.6C25 15 22 3 12 3Zm-5.5 9v.2m3-4.3v.2m5.2-.5v.2m3 3.1v.2',
@@ -251,7 +251,7 @@ class Panel {
         }
         if (top && this.$('.scroll')) this.$('.scroll').scrollTop = top;
         this.palette = this.$('.inkPalette') ? bindPalette(this.screen, this.inkTarget,
-            (color, draft) => this.editInk('Color', color, draft), message => this.notice(message)) : null;
+            (color, draft) => this.editInk(this.palette.field, color, draft), message => this.notice(message)) : null;
         this.paintInk();
         this.screen.querySelectorAll('.slider input').forEach(syncSlider);
         this.watchPreviews();
@@ -829,9 +829,10 @@ class Panel {
                 if (v === 'body') this.inkPage = 'colors';
                 this.draw(); break;
             case 'inkPage': this.inkPage = v; this.draw(); break;
+            case 'inkLayer': this.palette.field = v; this.paintInk(); break;
             case 'inkColor':
                 if (v.startsWith('#')) this.palette.pick(v);
-                else this.editInk('Color',v);
+                else this.editInk(this.palette.field,v);
                 break;
             case 'inkMark': this.editInk('Mark',v); break;
             case 'inkReset': this.editInk(null); break;

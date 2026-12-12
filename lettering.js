@@ -1,7 +1,7 @@
 // All artwork is local. The backgrounds leave the host's quote marks, text
 // selection and copy behavior intact, and scale with the reader's font size.
-function drawing(body, viewBox = '0 0 180 44') {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" preserveAspectRatio="none">${body}</svg>`;
+function drawing(body, viewBox = '0 0 180 44', size = '') {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" preserveAspectRatio="none"${size}>${body}</svg>`;
     return `url('data:image/svg+xml,${encodeURIComponent(svg)}')`;
 }
 
@@ -19,6 +19,18 @@ function wax(ink, accent, width, height, offset) {
         <use href="#scrawl" stroke="#fff" stroke-dasharray=".5 6 2 4 3 5 1 2" stroke-width="1.5" opacity=".53"/>
         </g></defs><use href="#wax" x="-144"/><use href="#wax"/><use href="#wax" x="144"/>`, '0 0 144 38');
     return `background:${tile} left ${offset} / ${width}em ${height}em repeat-x;padding:0;${rim}`;
+}
+
+// A nine-slice image repeats the middle but preserves the two end strokes.
+// Explicit SVG dimensions keep the repeats to ~3em. The small outset paints
+// past the first/last glyph without inline padding overflowing on Android.
+function brush(fill) {
+    const start = 'M16 125 Q29 87 42 46 Q38 83 29 114 Q50 64 72 32 Q51 105 48 145';
+    const middle = 'Q66 99 96 47 Q75 110 77 138 Q98 62 121 17 Q110 84 101 153 Q138 82 156 28 Q122 92 114 149 Q158 97 175 55 Q155 114 154 143 Q177 84 204 36 Q197 79 182 141 L229 40 Q229 74 214 135 Q244 88 250 52 Q241 92 232 144 Q261 80 284 27 Q275 93 265 151 Q290 95 319 46 Q303 109 295 136';
+    const end = 'Q321 85 342 46 Q338 83 329 114 Q350 64 372 32 Q351 105 348 145 Q377 107 392 46 Q385 87 370 135 Q394 110 405 55';
+    const art = drawing(`<path fill="none" stroke="${fill}" stroke-linecap="round" stroke-linejoin="round" stroke-width="33" d="${start}${middle}${end}"/>`,
+        '0 0 420 170', ' width="420" height="170"');
+    return `padding:0;border-radius:0;border-image:${art} 20 60 fill / .2em .46em / 0 .12em round stretch`;
 }
 
 const sweep = drawing(`<path fill="#ffe76d" d="M4 21 146 18 151 23 147 35 8 38 2 35Z"/>
@@ -43,8 +55,10 @@ const strip = (edge, fill) => `padding:0;background:linear-gradient(94deg,${edge
 // and outlined lettering can instead flow with the other text on each line.
 export const stickerBoxes = new Set(['focus','dopamine','flash','boom','washi','jelly']);
 
-// Each sample has a suggested ink. A user's own color, including alpha, wins.
+// The brush preserves the current text. Other samples suggest an ink, which
+// the user's own color and opacity can override.
 export const lettering = new Map([
+    ['brush', ['手涂底色', brush]],
     ['waxRose', ['蜜桃蜡笔', wax('#ffa5ba','#ed627c',6.1,1.13,'65%'), '#693643']],
     ['waxLemon', ['柠檬斜涂', wax('#ffe271','#ffb633',5.2,.76,'95%'), '#533c24']],
     ['waxMint', ['薄荷轻涂', wax('#84e4c6','#35bcaa',7,.85,'84%'), '#184b48']],

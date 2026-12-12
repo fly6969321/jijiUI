@@ -254,14 +254,16 @@ test('全包框与常用装饰互不覆盖，草稿不写入存储，八位色�
 test('花字与蜡笔仅装饰对话和斜体，用户指定的色号与透明度优先', async () => {
     const { appearance, appearanceCSS, effectiveInk, markStyle, marks, frames } = await import('../text-styles.js');
     const { lettering } = await import('../lettering.js');
-    assert.equal(lettering.size, 16);
+    assert.equal(lettering.size, 17);
     assert.equal([...lettering.keys()].filter(k => k.startsWith('wax')).length, 4);
-    assert.equal(new Set([...lettering.keys(), ...marks.keys(), ...frames.keys()]).size, 48);
+    assert.equal(new Set([...lettering.keys(), ...marks.keys(), ...frames.keys()]).size, 49);
     for (const [id,[, ,fill]] of lettering) {
         const settings = {quoteMark:id, italicMark:id};
         assert.deepEqual(appearance([{theme:'夜',...settings}], '夜'), settings);
         const css = appearanceCSS('#chat .mes_text', settings);
-        assert.ok(css.includes(markStyle(id)) && css.includes('color:' + fill + '!important'));
+        assert.ok(css.includes(markStyle(id)));
+        if (id === 'brush') assert.doesNotMatch(css, /color:/);
+        else assert.ok(css.includes('color:' + fill + '!important'));
         assert.doesNotMatch(css, /url\(['"]?https?:|::before|::after/);
         assert.equal(effectiveInk(id, '#123456aa'), '#123456aa');
         if (id.startsWith('wax')) assert.match(css,/repeat-x/);
@@ -271,7 +273,32 @@ test('花字与蜡笔仅装饰对话和斜体，用户指定的色号与透明�
     assert.equal(effectiveInk('sugar', 'red!important'), lettering.get('sugar')[2]);
 });
 
-test('沿用默认只清除单项覆盖，还原本套清除五项并保留排版', async () => {
+test('手涂底色独立继承和还原，保留透明度与字色，过滤非色号', async () => {
+    const { appearance, appearanceCSS, markStyle } = await import('../text-styles.js');
+    const f = Object.create(FontLibrary.prototype);
+    f.prefs = {choices:[]};
+    f.request = async () => {};
+    const base = {quoteMark:'brush', quoteBrushColor:'#ff997766', italicMark:'brush', italicBrushColor:'#22bb3300'};
+    await f.setAppearance(null, base);
+    await f.setAppearance('春', {quoteColor:'#65432199',quoteBrushColor:'#abcdef80'});
+    const css = appearanceCSS('#chat .mes_text', f.appearance('春'));
+    assert.match(css, /color:#65432199!important/);
+    assert.match(css, /%23abcdef80/);
+    assert.match(css, /%2322bb3300/);
+    assert.doesNotMatch(css, /%23ff997766/);
+    await f.setAppearance('春', {quoteMark:'wave'});
+    assert.doesNotMatch(appearanceCSS('#chat', f.appearance('春')), /%23abcdef80/);
+    await f.setAppearance('春', {quoteMark:'brush', quoteBrushColor:undefined});
+    assert.deepEqual(f.appearance('春'), {...base,quoteColor:'#65432199'});
+    await f.setAppearance('春',{quoteBrushColor:'none'});
+    assert.ok(appearanceCSS('#chat',f.appearance('春')).includes(markStyle('brush')));
+    assert.deepEqual(appearance([{theme:null,quoteBrushColor:'url(bad)',italicBrushColor:'#abc;'}], null), {});
+    assert.equal(markStyle('brush','','#fff;bad'), markStyle('brush'));
+    await f.setAppearance('春',null);
+    assert.deepEqual(f.appearance('春'),base);
+});
+
+test('沿用默认只清除单项覆盖，还原本套清除本地配色和装饰并保留排版', async () => {
     const f = Object.create(FontLibrary.prototype);
     f.prefs = {choices:[], typography:[{theme:'秋', weight:500}]};
     f.request = async () => {};

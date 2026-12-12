@@ -890,7 +890,7 @@ def verify_ink(browser):
     page.locator('.mes_text').evaluate("""el => el.insertAdjacentHTML('beforeend',
         '<p class="long"><q>这是一段会在手机上自动换行的对白。这一段话也要好好地显示在聊天里。</q></p>')""")
     tap('inkPage', 'letters')
-    assert page.locator('.inkLetters button').count() == 16
+    assert page.locator('.inkLetters button').count() == 17
     assert page.locator('[data-do="inkMark"][data-value="inherit"]').inner_text() == '沿用默认'
     for mark in page.locator('.inkLetters button').evaluate_all('els => els.map(el=>el.dataset.value)'):
         tap('inkMark', mark)
@@ -901,6 +901,41 @@ def verify_ink(browser):
         if mark.startswith('wax'):
             assert style('.mes_text q', 'backgroundRepeat') == 'repeat-x'
             assert style('blockquote p', 'backgroundImage').startswith('url("data:image/svg+xml')
+        if mark == 'brush':
+            assert style('q', 'borderImageSource').startswith('url("data:image/svg+xml')
+            assert style('q', 'borderImageSource') == style('blockquote p', 'borderImageSource')
+            assert style('blockquote', 'borderImageSource') == 'none'
+            assert style('q') == 'rgb(136, 85, 51)'
+    tap('inkMark', 'brush')
+    tap('inkPage', 'colors')
+    assert page.locator('.inkLayers .on').inner_text() == '手涂底色'
+    page.locator('#inkHex').fill('#af67caff')
+    page.locator('#inkHex').blur()
+    page.locator('#inkAlpha').press('Home')
+    assert '%23af67ca00' in style('q', 'borderImageSource') and style('q') == 'rgb(136, 85, 51)'
+    for _ in range(5):
+        page.locator('#inkAlpha').press('PageUp')
+    tap('inkColor', '#f2a8c5')
+    assert '%23f2a8c580' in style('q', 'borderImageSource')
+    tap('inkLayer', 'Color')
+    tap('inkColor', '#237969')
+    assert style('q') == 'rgb(35, 121, 105)' and '%23f2a8c580' in style('q', 'borderImageSource')
+    tap('inkLayer', 'BrushColor')
+    assert page.locator('#inkHex').input_value() == '#F2A8C580'
+    tap('inkTarget', 'italic')
+    assert not page.locator('.inkLayers').is_visible()
+    tap('inkPage', 'letters')
+    tap('inkMark', 'brush')
+    tap('inkPage', 'colors')
+    page.locator('#inkHex').fill('#7842ff66')
+    page.locator('#inkHex').blur()
+    assert '%237842ff66' in style('p em', 'borderImageSource') and '%23f2a8c580' in style('q', 'borderImageSource')
+    assert style('p em', 'borderImageSource') == style('[data-example="italic"]', 'borderImageSource')
+    tap('inkReset')
+    assert not page.locator('.inkLayers').is_visible()
+    assert style('q','borderImageSource') == 'none' and style('p em','borderImageSource') == 'none'
+    tap('inkTarget', 'quote')
+    tap('inkPage', 'letters')
     tap('inkMark', 'sugar')
     tap('inkTarget', 'italic')
     tap('inkMark', 'waxRose')
@@ -1089,6 +1124,28 @@ def verify_ink(browser):
         tap('inkTarget', target)
         assert page.locator('#inkHex').input_value() == value
     assert 'data:image/svg+xml' in style('q', 'backgroundImage')
+    # A different fill for each target survives a reload and does not replace the text color.
+    fills = {'quote':'#19995799', 'italic':'#FF754DAA'}
+    for target, value in fills.items():
+        tap('inkTarget', target)
+        tap('inkPage', 'letters')
+        tap('inkMark', 'brush')
+        tap('inkPage', 'colors')
+        page.locator('#inkHex').fill(value)
+        page.locator('#inkHex').blur()
+    tap('inkBack')
+    page.reload()
+    chat()
+    page.locator('#jiji-wardrobe-open').tap()
+    tap('tab', 3)
+    tap('inkOpen')
+    page.set_viewport_size({'width':320, 'height':568})
+    for target, value in fills.items():
+        tap('inkTarget', target)
+        assert page.locator('#inkHex').input_value() == value
+        assert page.locator('.inkPalette, .inkLayers').evaluate_all('els=>els.every(e=>e.scrollWidth<=e.clientWidth+1)')
+        tap('inkLayer', 'Color')
+        assert page.locator('#inkHex').input_value() == colors[target]
     assert not errors, errors
     page.close()
     print('PASS color editor, quote and italic styles, persistence, resets and scope overrides')

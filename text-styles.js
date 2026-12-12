@@ -80,12 +80,16 @@ export function effectiveInk(id, value) {
     return typeof value === 'string' && colorPattern.test(value) ? value : lettering.get(id)?.[2] || '';
 }
 
+export function brushColor(value) {
+    return typeof value === 'string' && colorPattern.test(value) ? value : '#ffff0066';
+}
+
 // Missing fields inherit individually. "none" opts out of a global setting.
 export function appearance(records = [], theme) {
     const result = {};
     const global = records.find(row => row.theme === null);
     const local = records.find(row => row.theme === theme);
-    for (const key of ['bodyColor','quoteColor','italicColor','quoteMark','italicMark']) {
+    for (const key of ['bodyColor','quoteColor','italicColor','quoteMark','italicMark','quoteBrushColor','italicBrushColor']) {
         const value = local?.[key] ?? global?.[key];
         if (value === 'none' || (typeof value === 'string' &&
             (key.endsWith('Color') ? colorPattern.test(value) : styles.has(value)))) result[key] = value;
@@ -93,11 +97,12 @@ export function appearance(records = [], theme) {
     return result;
 }
 
-export function markStyle(id, ink) {
+export function markStyle(id, ink, fill) {
     if (!styles.has(id)) return '';
     // Paint every line of a wrapped inline phrase. Leave the original DOM untouched.
     const base = '-webkit-box-decoration-break:clone;box-decoration-break:clone;background:none;border:0;box-shadow:none;text-decoration:none;text-shadow:none';
     let css = styles.get(id)[1];
+    if (id === 'brush') css = css(brushColor(fill));
     if (lettering.has(id) && typeof ink === 'string' && ink.length === 9 && colorPattern.test(ink)) {
         // Fade the outline with the glyphs. Do not dim nested text or the backing paper.
         css = css.replace(/(?:-webkit-text-stroke|text-shadow):[^;]*/g, rule =>
@@ -118,7 +123,7 @@ export function appearanceCSS(root, settings) {
         const id = settings[key+'Mark'];
         const hex = effectiveInk(id, settings[key+'Color']);
         const ink = color(hex);
-        const mark = markStyle(id, hex);
+        const mark = markStyle(id, hex, settings[key+'BrushColor']);
         const target = `${root} ${selector}${except}`;
         if (!ink && !mark) continue;
         if (ink) css += `${target}{${ink}}`;
@@ -130,14 +135,14 @@ export function appearanceCSS(root, settings) {
                 ${outer}:is(blockquote)>p:first-child{margin-top:0!important}
                 ${outer}:is(blockquote)>p:last-child{margin-bottom:0!important}`;
         } else if (lettering.has(id)) {
-            if (key === 'quote' && id.startsWith('wax')) {
-                // Paint up to the last word of a single paragraph. A longer
-                // block keeps its paragraph layout and repeats at line height.
+            if (key === 'quote' && (id.startsWith('wax') || id === 'brush')) {
+                // Keep the decoration on the text of a single paragraph.
+                // Multiple paragraphs share one shape, or a line-height wax tile.
                 const block = `${outer}:is(blockquote)`;
                 css += `${outer},${block}>p:only-child{${mark}overflow-wrap:anywhere!important}
                     ${block}>p:only-child{display:inline!important}
-                    ${block}:has(>p:only-child){background:none!important}
-                    ${block}:not(:has(>p:only-child)){background-position:0 0!important;background-repeat:repeat!important;background-size:6em 1lh!important}`;
+                    ${block}:has(>p:only-child){background:none!important;border-image:none!important}`;
+                if (id.startsWith('wax')) css += `${block}:not(:has(>p:only-child)){background-position:0 0!important;background-repeat:repeat!important;background-size:6em 1lh!important}`;
             } else css += `${outer}{${mark}overflow-wrap:anywhere!important}`;
         } else if (mark) css += `${target}{${mark}}`;
         // A blockquote often contains its own paragraphs with explicit theme colors.

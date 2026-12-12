@@ -31,7 +31,7 @@ export function parseHex(text) {
 }
 
 // When only opacity is changed, start with the color displayed in chat.
-function originalColor(key, dark) {
+export function originalColor(key, dark) {
     const part = {body:'p', quote:'q,blockquote', italic:'em,i:not([class])'}[key];
     const node = document.querySelector(`#chat .mes .mes_text :is(${part})`) || document.querySelector('#chat .mes_text');
     const fallback = dark ? '#faf7ed' : '#383543';
