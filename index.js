@@ -2,7 +2,10 @@ import { Wardrobe, context, active, names, card } from './host.js';
 import { avatarSelector, clamp, keyOf, LIMITS } from './core.js';
 import { builtins, online, fontURL, requestOnline, typeFields } from './fonts.js';
 
+const version = '1.2.5';
 const paths = {
+    moon:'M20.9 13.4A9 9 0 0 1 10.6 3.1a9 9 0 1 0 10.3 10.3Z',
+    sun:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5',
     close:'m6 6 12 12M18 6 6 18', search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
     add:'M12 5v14M5 12h14', minus:'M5 12h14', tick:'m4 13 5 5L20 6',
     arrow:'m9 6 6 6-6 6', reset:'M4 10a8 8 0 1 1 1 7M4 4v6h6',
@@ -39,10 +42,12 @@ class Panel {
         document.body.append(host);
         this.root = host.attachShadow({ mode: 'open' });
         this.$ = sel => this.root.querySelector(sel);
-        this.root.innerHTML = `<link rel="stylesheet" href="${esc(new URL('./panel.css?v=1.2.4', import.meta.url).href)}">
+        this.root.innerHTML = `<link rel="stylesheet" href="${esc(new URL('./panel.css?v='+version, import.meta.url).href)}">
           <div class="layer" hidden><section class="panel" role="dialog" aria-label="叽叽主题" tabindex="-1">
-            <header>${mark(42)}<h1>叽叽主题</h1>
-              <span class="headerNote"></span>${btn('close',icon('close',22),'square','aria-label="关闭"')}</header>
+            <header>${mark(42)}<div class="brand"><h1>叽叽主题</h1><small class="version">v${version}</small></div>
+              <span class="headerNote"></span><div class="headerActions">
+                ${btn('panelMode','','square mode')}${btn('close',icon('close',22),'square','aria-label="关闭"')}
+              </div></header>
             <nav></nav><div class="notice" role="status" hidden></div><div class="screen"></div>
             <input type="file" id="themeFiles" accept=".json,.css,application/json,text/css" multiple hidden>
             <input type="file" id="fontFiles" accept=".ttf,.otf,.woff,.woff2" multiple hidden>
@@ -50,6 +55,9 @@ class Panel {
         this.layer = this.$('.layer');
         this.panel = this.$('.panel');
         this.screen = this.$('.screen');
+        this.systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+        this.systemDark.addEventListener('change', () => this.syncPanelMode());
+        this.syncPanelMode();
         this.layer.addEventListener('keydown', e => {
             if (e.key === 'Escape') { e.preventDefault(); this.close(); return; }
             if (e.key !== 'Tab' || this.layer.classList.contains('compact')) return;
@@ -97,6 +105,14 @@ class Panel {
         this.fonts.ready.then(() => { if (this.isOpen && this.tab === 3 && !this.busy) this.draw(); });
     }
     get isOpen() { return !this.layer.hidden; }
+    syncPanelMode() {
+        const dark = this.app.state.panelDark ?? this.systemDark.matches;
+        this.panel.classList.toggle('dark', dark);
+        const button = this.$('header .mode');
+        button.innerHTML = icon(dark ? 'sun' : 'moon', 20);
+        button.title = dark ? '切换到日间模式' : '切换到夜间模式';
+        button.setAttribute('aria-label', button.title);
+    }
     open(opener) {
         if (this.busy) return;
         // The entry remains reachable from avatar mode. Re-entering it always
@@ -490,7 +506,7 @@ class Panel {
             ${this.multi ? '<div class="pageTitle">选择要删除的本机字体</div>' : `
             <div class="segments">${btn('scope','本套美化',this.global?'':'on',data(0))}${btn('scope','全局默认',this.global?'on':'',data(1))}</div>
             <div class="preview">${fontControls}
-                ${toggle('whole','字体跟随全局',f.prefs.whole)}</div>
+                ${toggle('whole','选中字体跟随全局',f.prefs.whole)}</div>
             <div class="typography"><div class="line"><b class="grow">正文排版</b>
             ${btn('resetType',icon('reset',15)+'还原排版','plain')}</div>${this.typeControls(format)}
             <small>字号单位为像素，部分字体只有常规和粗体两档。</small></div>
@@ -614,6 +630,11 @@ class Panel {
     async click(action, v) {
         switch (action) {
             case 'close': if (this.page) return this.click('back'); this.dismiss(); break;
+            case 'panelMode':
+                this.app.state.panelDark = !this.panel.classList.contains('dark');
+                this.syncPanelMode();
+                this.app.save();
+                break;
             case 'tab':
                 this.reset(); this.tab = Number(v); this.draw();
                 this.$('nav .on').focus({ preventScroll:true }); break;
@@ -705,7 +726,7 @@ export function init() {
     link.setAttribute('role','button');
     link.setAttribute('aria-label','叽叽主题');
     link.tabIndex = 0;
-    link.innerHTML = `<b>${mark(30)}叽叽主题 <small>Theme</small></b><span class="jj-chevron">${icon('arrow',18)}</span>`;
+    link.innerHTML = `<b>${mark(42)}叽叽主题 <small>Theme</small></b><span class="jj-chevron">${icon('arrow',18)}</span>`;
     const entry = document.createElement('div');
     entry.id = 'jiji-wardrobe-entry';
     entry.className = 'extension_settings';

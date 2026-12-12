@@ -1,4 +1,5 @@
 """Phone regression test for the transformed, zero-height root in SillyTavern 1.19."""
+import json
 import os
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -9,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HTML = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/ext/entry.css">
 <style>
 html { transform:translateZ(0) }
 body { position:fixed; margin:0; height:100dvh; width:100%; overflow:hidden; touch-action:none }
@@ -31,10 +33,13 @@ body { position:fixed; margin:0; height:100dvh; width:100%; overflow:hidden; tou
 import { init } from '/ext/index.js';
 window.changes = window.saves = 0;
 const bus = new EventTarget();
-const context = {powerUserSettings:{theme:'Test'}, extensionSettings:{},
+const context = {powerUserSettings:{theme:'Test'}, extensionSettings:JSON.parse(sessionStorage.getItem('test-settings') || '{}'),
     characters:[{name:'Spring',avatar:'spring.png'}], getThumbnailUrl:()=>'/ext/icon.png',
     eventSource:{on:(name,fn)=>bus.addEventListener(name,fn)}, eventTypes:{CHAT_CHANGED:'chat'},
-    getRequestHeaders:()=>({}), saveSettingsDebounced(){ window.saves++; }};
+    getRequestHeaders:()=>({}), saveSettingsDebounced(){
+        window.saves++;
+        sessionStorage.setItem('test-settings', JSON.stringify(context.extensionSettings));
+    }};
 window.switchChat = () => bus.dispatchEvent(new Event('chat'));
 document.getElementById('themes').addEventListener('change', e => {
     context.powerUserSettings.theme = e.target.value;
@@ -74,6 +79,13 @@ def verify(browser, fallback):
         page.add_init_script('delete HTMLElement.prototype.showPopover; delete HTMLElement.prototype.hidePopover;')
     page.route('**/*', serve)
     page.goto('http://localhost/')
+    badge = page.locator('#jiji-wardrobe-open .jj-theme-icon')
+    assert badge.evaluate("""el => {
+        const s = getComputedStyle(el);
+        return el.offsetWidth === 42 && el.offsetHeight === 42 && s.borderRadius === '50%'
+            && s.backgroundColor === 'rgb(255, 250, 240)';
+    }""")
+    assert page.locator('#jiji-wardrobe-wand .jj-theme-icon').bounding_box()['width'] == 22
     page.locator('#jiji-wardrobe-open').tap()
     assert page.locator('html').bounding_box()['height'] == 0
 
@@ -82,6 +94,40 @@ def verify(browser, fallback):
         page.locator(f'button[data-do="{action}"]{suffix}').tap()
 
     panel = page.get_by_role('dialog')
+    version = page.locator('header .version')
+    assert version.inner_text() == 'v' + json.loads((ROOT / 'manifest.json').read_text())['version']
+    title = page.locator('header h1').bounding_box()
+    assert version.bounding_box()['y'] >= title['y'] + title['height']
+    assert page.locator('nav button').all_text_contents() == ['美化库', '角色绑定', '头像', '字体库']
+    # Follow the system until the first explicit choice, then restore that
+    # choice through the same account settings as bindings and avatars.
+    mode = page.locator('header [data-do="panelMode"]')
+    def check_mode(dark):
+        key = '切换到日间模式' if dark else '切换到夜间模式'
+        page.get_by_role('button', name=key).wait_for()
+        assert mode.get_attribute('aria-label') == key
+        assert panel.evaluate('el => getComputedStyle(el).colorScheme') == ('dark' if dark else 'light')
+        assert page.evaluate('window.changes === 0 && document.querySelector("#themes").value === "Test"')
+        assert page.locator('#chat').evaluate('e => getComputedStyle(e).backgroundColor') == 'rgb(20, 30, 40)'
+
+    check_mode(False)
+    page.emulate_media(color_scheme='dark')
+    check_mode(True)
+    page.locator('#query').fill('春日')
+    tap('panelMode')
+    check_mode(False)
+    assert page.locator('#query').input_value() == '春日'
+    page.reload()
+    page.locator('#jiji-wardrobe-open').tap()
+    check_mode(False)
+    tap('panelMode')
+    page.emulate_media(color_scheme='light')
+    check_mode(True)
+    tap('close')
+    page.locator('#jiji-wardrobe-open').tap()
+    check_mode(True)
+    tap('panelMode')
+    check_mode(False)
     tap('tab', 1)
     page.locator('#query').fill('spring')
     tap('card', 'spring.png')
@@ -121,6 +167,7 @@ def verify(browser, fallback):
         page.set_viewport_size({'width': width, 'height': height})
         tap('tab', 2)
         box = panel.bounding_box()
+        assert page.locator('.headerNote').evaluate('el => el.scrollWidth <= el.clientWidth')
         assert 0 <= box['y'] and abs(box['y'] + box['height'] - height) <= 1
         tap('plus', 'size')
         assert page.locator('.avatar').bounding_box()['width'] == 51
@@ -145,10 +192,19 @@ def verify(browser, fallback):
     tap('multi')
     tap('tab', 3)
     controls = page.locator('.preview [role="switch"]')
-    assert page.locator('.preview label > span:first-child').all_text_contents() == ['美化原字体', '字体跟随全局']
+    assert page.locator('.preview label > span:first-child').all_text_contents() == ['美化原字体', '选中字体跟随全局']
     assert controls.count() == 2 and not page.locator('.sentence').count()
     assert controls.first.bounding_box()['width'] == 32
     assert not controls.first.is_checked() and not controls.last.is_checked()
+    for width, height in [(320, 568), (760, 360), (390, 844)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        for selector, count in [('nav button', 4), ('.typography', 1), ('.typography .slider', 2)]:
+            boxes = page.locator(selector)
+            assert boxes.count() == count
+            assert boxes.evaluate_all("""items => items.every(el =>
+                el.scrollWidth <= el.clientWidth && parseFloat(getComputedStyle(el).borderRadius) > 0
+                && parseFloat(getComputedStyle(el).borderWidth) > 0)""")
+        assert page.locator('#type-size').bounding_box()['width'] >= 80
 
     def toggle(index):
         controls.nth(index).tap()

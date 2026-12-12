@@ -42,7 +42,7 @@ test('快速调整后保留两项排版，清除本套和删除主题不影响�
     assert.equal(f.current('冬'),'霞鹜文楷');
 });
 
-test('字体跟随全局只改显示范围，保持本套字体、默认字体和排版不变', async () => {
+test('「选中字体跟随全局」只改显示范围，保持本套字体、默认字体和排版不变', async () => {
     const f = Object.create(FontLibrary.prototype);
     const choices = [{theme:null,name:'霞鹜文楷'},{theme:'冬',name:'得意黑'}];
     const typography = [{theme:'冬',size:21}];
