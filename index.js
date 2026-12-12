@@ -3,7 +3,7 @@ import { regionControls, decorationRegion } from './avatar-region.js';
 import { avatarSelector, avatarLimits, clamp, keyOf } from './core.js';
 import { builtins, online, fontURL, requestOnline, typeFields } from './fonts.js';
 
-const version = '1.3.4';
+const version = '1.3.5';
 const paths = {
     palette:'M12 3a9.5 9.5 0 0 0 0 19c2.8 0 3.6-1.6 2.6-3.6-.9-1.8.2-3.4 2-3.4h1.6C25 15 22 3 12 3Zm-5.5 9v.2m3-4.3v.2m5.2-.5v.2m3 3.1v.2',
     heartCard:'M7 4h10a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3ZM9 2v4m6-4v4m-3 5c-3-4-8 1 0 6 8-5 3-10 0-6Z',
@@ -551,9 +551,14 @@ class Panel {
                 'row type '+(checked ? 'active ' : '')+(family || remote ? '' : 'noSample'),data(name));
         };
         const remote = this.online && !this.multi;
-        const switcher = '<div class="catalog">'+
-            btn('catalog','内置字体 · '+builtins.size,remote?'':'on',data(0))+
-            btn('catalog','热门在线 · '+online.size,remote?'on':'',data(1))+'</div>';
+        const switcher = `<div class="catalog">
+            ${btn('catalog','内置字体 · '+builtins.size,remote?'':'on',data(0))}
+            ${btn('catalog','热门在线 · '+online.size,remote?'on':'',data(1))}
+            <div class="fontActions">
+                ${btn('fontImport',icon('up',16)+'导入字体','plain','title="TTF · OTF · WOFF · WOFF2"')}
+                ${f.names.length && !remote ? btn('multi',icon('select',16)+'多选','plain') : ''}
+            </div>
+        </div>`;
         const format = this.typeValues();
         const fontControls = this.global
             ? `<div class="line"><small class="grow">全局字体 · ${esc(choice || '未设置')}</small>
@@ -572,11 +577,9 @@ class Panel {
             ${remote ? '<small class="onlineNote">ZeoSeven 联网预览，点「使用」才会替换正文。</small>' : ''}
             ${!remote && f.names.length ? '<div class="section">本机字体</div>'+f.names.map(row).join('') : ''}
             ${this.multi ? '' : (!remote && f.names.length ? '<div class="section">随包字体</div>' : '')+Array.from((remote ? online : builtins).keys(),row).join('')}
-            <small class="caption">本机字体和选择记录仅保存在当前浏览器。清除网站数据会移除它们。</small>
+            <small class="caption">${this.multi ? '' : '支持导入 TTF、OTF、WOFF、WOFF2。'}本机字体和选择记录仅保存在当前浏览器。清除网站数据会移除它们。</small>
         </div>
-        <footer class="${this.multi ? '' : 'importBar'}">${this.multi ? this.multiFoot(f.names,true)+btn('multi','取消','plain') :
-            btn('fontImport',icon('up',16)+'导入字体','plain') +
-                (f.names.length && !remote ? btn('multi',icon('select',16)+'多选','plain') : '<small>TTF · OTF · WOFF · WOFF2</small>')}</footer>`;
+        ${this.multi ? `<footer>${this.multiFoot(f.names,true)}${btn('multi','取消','plain')}</footer>` : ''}`;
     }
     showPage(title, details, lines, actions) {
         this.page = `<div class="pageTitle">${esc(title)}</div><div class="scroll review">

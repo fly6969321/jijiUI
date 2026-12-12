@@ -350,7 +350,7 @@ def verify(browser, fallback):
         assert page.evaluate('document.elementFromPoint(100, 110).closest("#chat") !== null')
         if height >= 752:
             weight = page.locator('#type-weight').bounding_box()
-            assert weight['y'] + weight['height'] <= page.locator('footer').bounding_box()['y']
+            assert weight['y'] + weight['height'] <= box['y'] + box['height']
         for selector, count in [('nav button', 4), ('.preview .switch', 2), ('.typography', 1), ('.typography .slider', 2)]:
             boxes = page.locator(selector)
             assert boxes.count() == count
@@ -442,10 +442,49 @@ def verify(browser, fallback):
         expected = int(page.locator('#type-' + key).input_value())
         actual = page.locator('#chat .mes_text p').evaluate('(el, prop) => parseFloat(getComputedStyle(el)[prop])', prop)
         assert actual == expected and family('#chat .mes_text p') == chat_font
-    assert page.locator('footer').bounding_box()['height'] <= 50
+    # Only the multi-select screen keeps a footer. Importing local fonts
+    # reveals the second action on the same row as the catalog tabs.
+    assert page.locator('footer').count() == 0
+    assert page.locator('.fontActions button').all_text_contents() == ['导入字体']
     with page.expect_file_chooser() as chooser:
         tap('fontImport')
     assert chooser.value.is_multiple()
+    chooser.value.set_files([ROOT / 'fonts/wk-sample.woff2', ROOT / 'fonts/round-sample.woff2'])
+    page.get_by_text('已导入 2 款字体').wait_for()
+    tap('back')
+    for width, height in [(320, 568), (341, 680), (356, 780), (375, 752), (385, 804), (760, 360), (390, 844)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        bar = page.locator('.catalog')
+        bar.evaluate("el => el.scrollIntoView({block:'start'})")
+        assert bar.locator('button').all_text_contents() == ['内置字体 · 18', '热门在线 · 8', '导入字体', '多选']
+        assert bar.evaluate('''el => {
+            const bounds = el.getBoundingClientRect();
+            let prev = bounds.left;
+            return [...el.querySelectorAll('button')].every(button => {
+                const r = button.getBoundingClientRect();
+                const fits = r.left >= prev && r.right <= bounds.right + 0.5
+                    && r.top >= bounds.top && r.bottom <= bounds.bottom && r.height >= 42
+                    && button.scrollWidth <= button.clientWidth;
+                prev = r.right;
+                return fits;
+            });
+        }'''), width
+    tap('catalog', 1)
+    assert page.locator('.fontActions button').all_text_contents() == ['导入字体']
+    tap('catalog', 0)
+    tap('multi')
+    assert page.locator('footer button').all_text_contents() == ['全选', '删除', '取消']
+    tap('pick', 'wk-sample')
+    assert page.locator('footer small').inner_text() == '已选 1'
+    tap('multi')
+    tap('multi')
+    tap('all')
+    tap('delete')
+    tap('confirmDelete')
+    page.locator('.panel:not([inert]) .catalog').wait_for()
+    assert page.locator('.fontActions button').all_text_contents() == ['导入字体']
+    assert page.locator('.type').count() == 18
+    assert page.locator('footer').count() == 0
     tap('tab', 0)
     # Preview styles the actual message without changing ST settings or draft.
     page.locator('#query').fill('日')

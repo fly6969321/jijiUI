@@ -163,9 +163,6 @@ footer .primary { min-height:46px; }
 footer small { text-align:center; }
 footer small:only-child { margin-inline:auto; }
 footer button { flex-shrink:0; }
-footer.importBar { margin:0 var(--pad); padding:0 0 2px; min-height:47px; }
-.importBar button { background:transparent; color:var(--accent); font-size:14px; padding:0 3px; gap:6px; min-height:44px; }
-.importBar small { font-size:11px; text-align:right; }
 .tip { justify-content:space-between; font-size:13px; padding-inline:var(--pad); }
 .notice { border:1px dashed var(--edge); color:var(--accent); margin:6px var(--pad); background:var(--soft); border-radius:10px; font-size:13px; padding:9px 10px; overflow-wrap:anywhere; max-height:90px; overflow:auto; }
 .switch { justify-content:space-between; min-height:42px; font-size:14px; cursor:pointer; overflow-wrap:anywhere; touch-action:manipulation; }
@@ -323,9 +320,25 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--accent); }
   .compact .jj-theme-icon { width:34px; height:34px; flex-basis:34px; }
   .headerNote button { padding:0; font-size:12px; }
 }
-.catalog { display:flex; align-items:center; gap:10px; margin:2px 0 10px; border-bottom:1px solid var(--rule); }
-.catalog button { padding:0 4px; color:var(--muted); font-size:14px; line-height:1.3; font-weight:500; border-radius:0; border-bottom:2px solid transparent; }
-.catalog button.on { color:var(--accent); font-weight:700; border-color:var(--moon-fill); }
+/* Keep catalog tabs and local font actions on the same touch row. */
+.catalog { display:flex; align-items:center; gap:7px; margin:2px 0 10px; border-bottom:1px solid var(--rule); scroll-margin-top:4px; }
+.catalog > button { padding:0 3px; color:var(--muted); font-size:14px; line-height:1.3; font-weight:500; border-radius:0; border-bottom:2px solid transparent; }
+.catalog > button.on { color:var(--accent); font-weight:700; border-color:var(--moon-fill); }
+.fontActions { display:flex; align-items:center; margin-left:auto; gap:4px; }
+.fontActions button { font-size:13px; min-height:44px; padding:0 3px; gap:3px; }
+@media(max-width:384px) {
+  .catalog > button { font-size:13px; }
+}
+@media(max-width:355px) {
+  .catalog { gap:5px; }
+  .catalog > button { padding-inline:1px; }
+  .fontActions button { padding-inline:2px; }
+}
+@media(max-width:340px) {
+  .catalog > button { font-size:12px; word-spacing:-1px; }
+  .fontActions svg { width:14px; height:14px; }
+}
+@media(max-width:319px) { .fontActions svg { display:none; } }
 .onlineNote { display:block; margin:0 0 12px; }
 .type.noSample b { color:var(--ink); }
 .pending { font-size:12px; color:var(--muted); line-height:20px; }
@@ -339,7 +352,6 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--accent); }
 .typography .slider output { font-size:13px; }
 .typography .slider input { height:36px; }
 .typography > small { display:block; margin:4px 3px 0; font-size:11px; }
-.catalog { scroll-margin-top:4px; }
 
 /* Float above the real chat, leaving the rest of the viewport scrollable. */
 .layer.live { padding:0 8px max(10px,env(safe-area-inset-bottom,0px)); }
