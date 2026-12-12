@@ -141,6 +141,10 @@ def verify(browser, fallback):
     assert version.bounding_box()['y'] >= title['y'] + title['height']
     assert page.locator('nav button').all_text_contents() == ['美化库', '角色绑定', '头像', '字体库']
     assert page.locator('nav button svg[aria-hidden="true"]').count() == 4
+    font_tab = page.locator('nav button[data-value="3"]')
+    assert font_tab.get_attribute('aria-pressed') == 'false'
+    idle_fill = font_tab.evaluate('el => getComputedStyle(el).backgroundColor')
+    assert idle_fill == 'rgb(237, 227, 251)'
     # Artwork is decorative. Tapping it still applies the theme, and all
     # preview targets stay in one column even next to the longer active label.
     assert page.locator('.themeRow').evaluate_all("""rows => {
@@ -386,12 +390,13 @@ def verify(browser, fallback):
     # Read the actual moon path before switching the icon to the sun.
     moon_fill, moon_stroke = mode.locator('svg path').evaluate(
         'el => [getComputedStyle(el).fill, getComputedStyle(el).stroke]')
-    assert moon_fill != moon_stroke
-    assert moon_fill == 'rgb(200, 181, 247)'
+    assert font_tab.get_attribute('aria-pressed') == 'true'
+    assert moon_fill not in (idle_fill, moon_stroke)
+    assert moon_fill == 'rgb(200, 181, 245)'
     for dark in (False, True):
         assert panel.evaluate("el => el.classList.contains('dark')") == dark
         assert panel.evaluate('''(root, expected) => {
-            const tab = getComputedStyle(root.querySelector('nav .on'));
+            const tab = getComputedStyle(root.querySelector('nav button[data-value="3"][aria-pressed="true"]'));
             const rows = ['.fontList .segments .on', '.type.active'];
             const marker = getComputedStyle(root.querySelector('.catalog .on'), '::after');
             const sliders = [...root.querySelectorAll('.typography input[type="range"]')];
