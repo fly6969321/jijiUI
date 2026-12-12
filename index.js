@@ -37,33 +37,36 @@ class Panel {
         document.body.append(host);
         this.root = host.attachShadow({ mode: 'open' });
         this.$ = sel => this.root.querySelector(sel);
-        this.root.innerHTML = `<link rel="stylesheet" href="${esc(new URL('./panel.css', import.meta.url).href)}">
-          <dialog aria-label="叽叽主题"><div class="panel">
+        this.root.innerHTML = `<link rel="stylesheet" href="${esc(new URL('./panel.css?v=1.2.1', import.meta.url).href)}">
+          <div class="layer" hidden><section class="panel" role="dialog" aria-label="叽叽主题" tabindex="-1">
             <header>${mark(42)}<h1>叽叽主题</h1>
               <span class="headerNote"></span>${btn('close',icon('close',22),'square','aria-label="关闭"')}</header>
             <nav></nav><div class="notice" role="status" hidden></div><div class="screen"></div>
             <input type="file" id="themeFiles" accept=".json,.css,application/json,text/css" multiple hidden>
             <input type="file" id="fontFiles" accept=".ttf,.otf,.woff,.woff2" multiple hidden>
-          </div></dialog>`;
-        this.modal = this.$('dialog');
+          </section></div>`;
+        this.layer = this.$('.layer');
+        this.panel = this.$('.panel');
         this.screen = this.$('.screen');
-        this.modal.addEventListener('close', () => {
-            if (!this.modal.open) this.clearPreviews();
-        });
-        this.modal.addEventListener('cancel', e => { if (e.target === this.modal) { e.preventDefault(); this.close(); } });
-        this.modal.addEventListener('keydown', e => {
-            if (e.key === 'Escape' && this.tab === 2) { e.preventDefault(); this.close(); }
-        });
-        this.modal.addEventListener('click', e => {
-            if (e.target === this.modal) {
-                const rect = this.modal.getBoundingClientRect();
-                if (e.clientY < rect.top || e.clientX < rect.left || e.clientX > rect.right || e.clientY > rect.bottom) this.close();
-                return;
+        this.layer.addEventListener('keydown', e => {
+            if (e.key === 'Escape') { e.preventDefault(); this.close(); return; }
+            if (e.key !== 'Tab' || this.layer.classList.contains('compact')) return;
+            const controls = [...this.panel.querySelectorAll('button:enabled,input:enabled')]
+                .filter(el => el.getClientRects().length);
+            const first = controls[0], last = controls.at(-1);
+            if (!first) return;
+            if (e.target === this.panel || e.target === (e.shiftKey ? first : last)) {
+                e.preventDefault();
+                (e.shiftKey ? last : first).focus();
             }
+        });
+        this.layer.addEventListener('click', e => {
+            e.stopPropagation();
+            if (e.target === this.layer) { this.close(); return; }
             const b = e.target.closest('button');
             if (b && !this.busy) void this.run(() => this.click(b.dataset.do, b.dataset.value));
         });
-        this.modal.addEventListener('input', e => {
+        this.layer.addEventListener('input', e => {
             const el = e.target;
             if (el.id === 'query') {
                 this.query = el.value;
@@ -73,35 +76,48 @@ class Panel {
             if (el.dataset.field) this.adjust(el.dataset.field, el.value);
             if (el.dataset.type) this.adjustType(el);
         });
-        this.modal.addEventListener('change', e => { if (!this.busy) void this.run(() => this.change(e.target)); });
-        for (const type of ['keydown','keyup','keypress']) this.modal.addEventListener(type, e => e.stopPropagation());
-        app.onUpdate = () => { if (this.modal.open && !this.busy && !this.page) this.draw(); };
+        this.layer.addEventListener('change', e => { if (!this.busy) void this.run(() => this.change(e.target)); });
+        for (const type of ['keydown','keyup','keypress']) this.layer.addEventListener(type, e => e.stopPropagation());
+        app.onUpdate = () => { if (this.isOpen && !this.busy && !this.page) this.draw(); };
         app.onFontUpdate = () => {
-            if (this.modal.open && this.tab === 3 && !this.page && !this.busy) this.draw(true);
+            if (this.isOpen && this.tab === 3 && !this.page && !this.busy) this.draw(true);
         };
-        this.fonts.ready.then(() => { if (this.modal.open && this.tab === 3 && !this.busy) this.draw(); });
+        this.fonts.ready.then(() => { if (this.isOpen && this.tab === 3 && !this.busy) this.draw(); });
     }
-    open() {
-        if (this.modal.open) return;
+    get isOpen() { return !this.layer.hidden; }
+    open(opener) {
+        if (this.busy) return;
+        // The entry remains reachable from avatar mode. Re-entering it always
+        // restores the main screen, even if a theme hid or moved the controls.
+        if (this.isOpen) {
+            this.dismiss();
+            this.tab = 0;
+        }
+        this.opener = opener;
         this.reset();
         this.draw();
-        this.present();
+        // Keep one non-modal surface for the entire session. Changing tabs never
+        // closes it, changes the document's inert state, or clicks a host control.
+        this.layer.hidden = false;
+        if (typeof this.layer.showPopover === 'function') {
+            this.layer.popover = 'manual';
+            try { this.layer.showPopover(); }
+            catch { this.layer.removeAttribute('popover'); } // Fixed-position fallback.
+        }
+        this.panel.focus({ preventScroll:true });
         if (!this.palettes.size) this.colors();
     }
-    present() {
-        // Even a transparent modal backdrop makes the chat inert. Only the avatar
-        // controls should stay on screen while the user scrolls the conversation.
-        if (this.modal.classList.contains('compact')) {
-            if (document.querySelector('#rm_extensions_block.openDrawer')) {
-                document.querySelector('#extensions-settings-button > .drawer-toggle')?.click();
-            }
-            this.modal.show();
-        } else this.modal.showModal();
+    dismiss() {
+        if (!this.isOpen) return;
+        if (this.layer.hasAttribute('popover')) this.layer.hidePopover();
+        this.layer.hidden = true;
+        this.clearPreviews();
+        if (this.opener?.getClientRects().length) this.opener.focus({ preventScroll:true });
     }
     async colors() {
         try {
             this.palettes = await this.app.palettes();
-            if (this.modal.open && !this.page && this.tab === 0 && !this.busy) this.drawRows(true);
+            if (this.isOpen && !this.page && this.tab === 0 && !this.busy) this.drawRows(true);
         } catch { /* Still usable if the palette request fails. */ }
     }
     reset() {
@@ -115,7 +131,7 @@ class Panel {
     close() {
         if (this.busy) return;
         if (this.page || this.multi) { this.reset(); this.draw(); }
-        else this.modal.close();
+        else this.dismiss();
     }
     notice(message, sticky = false) {
         clearTimeout(this.timer);
@@ -131,21 +147,20 @@ class Panel {
             this.notice(e.name === 'QuotaExceededError' ? '本机空间不足，请清理后重试' : e.message || '操作失败，请重试');
         } finally {
             this.busy = false;
-            this.$('.panel').inert = false;
+            this.panel.inert = false;
         }
     }
     wait(msg) {
         this.busy = true;
-        this.$('.panel').inert = true;
+        this.panel.inert = true;
         this.notice(msg, true);
     }
     draw(keep = false) {
         const top = keep ? this.$('.scroll')?.scrollTop || 0 : 0;
         const compact = this.tab === 2 && !this.page;
-        const reopen = this.modal.open && this.modal.classList.contains('compact') !== compact;
-        if (reopen) this.modal.close();
-        this.modal.classList.toggle('compact', compact);
-        this.modal.classList.toggle('dockTop', !!this.dockTop);
+        this.layer.classList.toggle('compact', compact);
+        this.layer.classList.toggle('dockTop', !!this.dockTop);
+        this.panel.setAttribute('aria-modal', String(!compact));
         this.$('.headerNote').textContent = this.page ? '' : this.tab === 0 ? `${names().length + this.app.pending.size} 套美化` : active();
         if (this.tab === 2 && !this.page) {
             this.$('.headerNote').innerHTML = btn('dock', this.dockTop ? '面板移到底部' : '面板移到顶部', 'plain');
@@ -163,7 +178,6 @@ class Panel {
                 <div class="scroll rows"></div><footer></footer>`;
             this.drawRows();
         }
-        if (reopen) this.present();
         if (top && this.$('.scroll')) this.$('.scroll').scrollTop = top;
         this.watchPreviews();
     }
@@ -193,9 +207,14 @@ class Panel {
             + (count < items.length ? btn('more',`加载更多 · 还有 ${items.length - count} 项`,'plain wide') : '');
         list.scrollTop = scroll;
         const foot = this.$('footer');
+        foot.classList.toggle('importBar', this.tab === 0 && !this.multi);
         if (this.tab) foot.innerHTML = '<small>单聊按角色卡切换，离开绑定角色后恢复原美化。</small>';
         else if (this.multi) foot.innerHTML = this.multiFoot(items);
-        else foot.innerHTML = btn('import',icon('up')+'导入美化','primary grow')+'<small>可多选 JSON / CSS</small>';
+        else foot.innerHTML = this.importActions('import', '导入美化', 'JSON · CSS');
+    }
+    importActions(action, label, formats, manage = false) {
+        return btn(action, icon('up',16)+label, 'plain') +
+            (manage ? btn('multi',icon('select',16)+'多选','plain') : `<small>${formats}</small>`);
     }
     multiFoot(items, fonts = false) {
         const all = items.length && items.every(n => this.selected.has(n));
@@ -246,7 +265,7 @@ class Panel {
     locateAvatar() {
         const chat = document.getElementById('chat');
         const area = chat?.getBoundingClientRect();
-        const panel = this.modal.getBoundingClientRect();
+        const panel = this.panel.getBoundingClientRect();
         if (!area) return;
         const top = Math.max(area.top, this.dockTop ? panel.bottom : 0);
         const bottom = Math.min(area.bottom, this.dockTop ? innerHeight : panel.top);
@@ -418,8 +437,8 @@ class Panel {
             ${this.multi ? '' : (!remote && f.names.length ? '<div class="section">随包字体</div>' : '')+Array.from((remote ? online : builtins).keys(),row).join('')}
             <small class="caption">本机字体和选择记录仅保存在当前浏览器。清除网站数据会移除它们。</small>
         </div>
-        <footer>${this.multi ? this.multiFoot(f.names,true)+btn('multi','取消','plain') :
-            btn('fontImport',icon('up')+'导入字体','primary grow')+(f.names.length && !remote ? btn('multi','多选','soft') : '<small>TTF / OTF / WOFF / WOFF2</small>')}</footer>`;
+        <footer class="${this.multi ? '' : 'importBar'}">${this.multi ? this.multiFoot(f.names,true)+btn('multi','取消','plain') :
+            this.importActions('fontImport','导入字体','TTF · OTF · WOFF · WOFF2', f.names.length && !remote)}</footer>`;
     }
     showPage(title, details, lines, actions) {
         this.page = `<div class="pageTitle">${esc(title)}</div><div class="scroll review">
@@ -505,8 +524,10 @@ class Panel {
     }
     async click(action, v) {
         switch (action) {
-            case 'close': if (this.page) return this.click('back'); this.modal.close(); break;
-            case 'tab': this.reset(); this.tab = Number(v); this.draw(); break;
+            case 'close': if (this.page) return this.click('back'); this.dismiss(); break;
+            case 'tab':
+                this.reset(); this.tab = Number(v); this.draw();
+                this.$('nav .on').focus({ preventScroll:true }); break;
             case 'back':
                 this.page = null; this.imports = null; this.toDelete = null;
                 this.notice(''); this.draw(); break;
@@ -523,7 +544,7 @@ class Panel {
                 break;
             case 'apply':
                 if (v !== active()) { this.app.activate(v); this.draw(); }
-                this.modal.close(); break;
+                this.dismiss(); break;
             case 'import': this.$('#themeFiles').click(); break;
             case 'export': this.wait('正在导出…'); await this.app.export(this.selected); this.notice('已发起下载'); break;
             case 'saveThemes': await this.batch(false); break;
@@ -613,8 +634,8 @@ export function init() {
     wand.innerHTML = `<div class="extensionsMenuExtensionButton">${mark(22)}</div><span>叽叽主题</span>`;
     document.getElementById('extensionsMenu')?.append(wand);
     for (const el of [link,wand]) {
-        el.addEventListener('click', () => panel.open());
-        el.addEventListener('keydown', e => { if (['Enter',' '].includes(e.key)) { e.preventDefault(); panel.open(); } });
+        el.addEventListener('click', () => panel.open(el));
+        el.addEventListener('keydown', e => { if (['Enter',' '].includes(e.key)) { e.preventDefault(); panel.open(el); } });
     }
     app.start();
 }

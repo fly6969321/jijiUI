@@ -1,8 +1,13 @@
 # 叽叽主题
 
-适配 SillyTavern 1.19.0 和 1.19.1 的手机端界面。插件版本 1.2.0。无需构建，不依赖酒馆助手或额外的后端插件。
+适配 SillyTavern 1.19.0 和 1.19.1 的手机端界面。插件版本 1.2.1。无需构建，不依赖酒馆助手或额外的后端插件。
 
-![手机预览中的头像调整、正文排版和在线字体](docs/preview-1.2.png)
+![手机预览中的美化库、头像调整和字体库](docs/preview-1.2.png)
+
+### 1.2.1 更新
+
+- 修复手机端切到「头像」后面板移出屏幕、再次点入口没有反应的问题。切页时保持面板打开，正文区域可以滑动。头像面板打开时，再点魔杖中的「叽叽主题」即可返回美化库。
+- 「导入美化」和「导入字体」统一改成面板底部的图标和文字，保留多文件选择。
 
 ### 1.2.0 更新
 
@@ -24,7 +29,7 @@ https://github.com/fly6969321/jijiUI.git
 
 ## 手动安装独立 ZIP 包
 
-从 1.0.0 或 1.1.0 手动升级时，直接用新版覆盖原插件目录中的文件并刷新页面，保留原目录名 `st-jiji-wardrobe`。新旧版共用角色绑定、头像调整和本机字体设置。旧版无需单独保留。
+从旧版手动升级时，直接用新版覆盖原插件目录中的文件并刷新页面，保留原目录名 `st-jiji-wardrobe`。新旧版共用角色绑定、头像调整和本机字体设置。旧版无需单独保留。
 
 将压缩包解压到运行酒馆的设备上。默认单用户安装后应有下面的文件。
 
@@ -41,7 +46,7 @@ SillyTavern/data/default-user/extensions/st-jiji-wardrobe/manifest.json
 如果酒馆在 `~/SillyTavern`，ZIP 存在手机下载目录，且 Termux 已获得共享存储访问权限，可以直接运行下面的命令。
 
 ```sh
-unzip -n ~/storage/downloads/st-jiji-theme-v1.2.0.zip -d ~/SillyTavern/data/default-user/extensions/
+unzip -n ~/storage/downloads/st-jiji-theme-v1.2.1.zip -d ~/SillyTavern/data/default-user/extensions/
 ```
 
 需要时用 `termux-setup-storage` 申请存储访问权限，用 `pkg install unzip` 安装解压程序。若下载时系统改了文件名，请相应修改命令。上面的 `-n` 会保留已存在的同名文件，适合首次安装。
@@ -122,5 +127,7 @@ unzip -n ~/storage/downloads/st-jiji-theme-v1.2.0.zip -d ~/SillyTavern/data/defa
 ## 开发验证
 
 使用 Node.js 22.7 或更新版本在插件目录运行 `node --test tests/*.test.mjs`。测试覆盖导入容错、文件名、角色切换、删除关联、头像样式、字体文件、排版继承和预览请求复用。
+
+使用装有 Playwright 和 Chromium 的 Python 环境运行 `python3 tests/mobile.py`，可通过 `CHROMIUM_PATH` 指定浏览器路径。用例复现酒馆手机样式中根元素高度为零的情况，检查浮层和兼容模式下的横竖屏切换、头像调整、重新打开和两处导入。插件运行时无需安装测试工具。
 
 在模拟酒馆接口的 Chromium 手机视口中检查了触摸滑动、定位头像、长列表绑定、排版保存、18 款内置字体的加载及在线字体切换。在线预览使用从 ZeoSeven 下载的样式表和示例字形分片在本地重放，另模拟了断网和重试。实际体验会受手机浏览器、第三方主题和网络影响。
