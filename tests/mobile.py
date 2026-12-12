@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
+FONT_CONTROL_FILL = 'rgb(160, 127, 237)'
 HTML = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -75,10 +76,11 @@ def serve(route):
 
 
 def check_switch_palette(page):
-    # Checked switches always match the active tab, including the font library.
-    assert page.locator('.panel').evaluate("""panel => {
+    # Only font switches have a different fill from their selected tab.
+    assert page.locator('.panel').evaluate("""(panel, fontControlFill) => {
         const tab = getComputedStyle(panel.querySelector('nav .on'));
         const heading = panel.querySelector('.typography .line b');
+        const activeFill = heading ? fontControlFill : tab.backgroundColor;
         const accent = heading ? getComputedStyle(heading).color : tab.backgroundColor;
         const knob = heading ? 'rgb(255, 255, 255)' : tab.color;
         const switches = [...panel.querySelectorAll('input[role="switch"]')];
@@ -87,10 +89,10 @@ def check_switch_palette(page):
             const track = getComputedStyle(input).backgroundColor;
             const thumb = getComputedStyle(input, '::after').backgroundColor;
             return input.checked
-                ? track === tab.backgroundColor && label.color === accent && thumb === knob
-                : track !== tab.backgroundColor && label.color !== accent;
+                ? track === activeFill && label.color === accent && thumb === knob
+                : track !== activeFill && label.color !== accent;
         });
-    }""")
+    }""", FONT_CONTROL_FILL)
 
 
 def check_sliders(page):
@@ -395,19 +397,19 @@ def verify(browser, fallback):
     assert moon_fill == 'rgb(200, 181, 245)'
     for dark in (False, True):
         assert panel.evaluate("el => el.classList.contains('dark')") == dark
-        assert panel.evaluate('''(root, expected) => {
+        assert panel.evaluate('''(root, [expected, controlFill]) => {
             const tab = getComputedStyle(root.querySelector('nav button[data-value="3"][aria-pressed="true"]'));
             const rows = ['.fontList .segments .on', '.type.active'];
             const marker = getComputedStyle(root.querySelector('.catalog .on'), '::after');
             const sliders = [...root.querySelectorAll('.typography input[type="range"]')];
             if (sliders.length !== 2 || !sliders.every(el =>
-                getComputedStyle(el).backgroundImage.includes(tab.backgroundColor))) return false;
+                getComputedStyle(el).backgroundImage.includes(controlFill))) return false;
             return tab.backgroundColor === expected && marker.backgroundColor === expected && rows.every(selector => {
                 const row = root.querySelector(selector);
                 return getComputedStyle(row).backgroundColor === expected &&
                     [row, ...row.querySelectorAll('b,.sample,.status')].every(e => getComputedStyle(e).color === tab.color);
             });
-        }''', moon_fill)
+        }''', [moon_fill, FONT_CONTROL_FILL])
         tap('panelMode')
     assert not controls.first.is_checked() and not controls.last.is_checked()
     toggle(0)
