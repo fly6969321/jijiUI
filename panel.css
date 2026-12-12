@@ -44,7 +44,8 @@ nav button { position:relative; flex:1; font-size:14px; min-height:44px; padding
 nav .on { color:var(--green); font-weight:700; }
 nav .on::after { content:''; position:absolute; height:3px; bottom:-1px; width:34px; border-radius:3px; background:var(--green); }
 .screen { display:flex; flex-direction:column; min-height:0; flex:1 1 auto; }
-.tools { padding:14px var(--pad) 9px; }
+.tools { padding:14px var(--pad) 9px; gap:8px; }
+.tools button { padding-inline:10px; flex:none; gap:4px; }
 .search { display:flex; align-items:center; gap:7px; flex:1; height:43px; border-radius:12px; color:var(--muted); background:var(--card); border:1px solid var(--rule); padding-inline:12px; }
 .search:focus-within { border-color:var(--green); }
 .search input { width:100%; font-size:16px; padding:0; background:transparent; border:0; color:var(--ink); outline:0; }
@@ -60,10 +61,14 @@ nav .on::after { content:''; position:absolute; height:3px; bottom:-1px; width:3
 .danger { color:var(--rust); background:var(--pink); }
 .row { width:100%; min-height:65px; background:var(--card); border:1px solid var(--rule); padding:11px 12px; text-align:left; gap:12px; margin-bottom:8px; border-radius:15px; white-space:normal; }
 .row.active { background:var(--soft); border-color:color-mix(in srgb,var(--green) 48%,transparent); }
-.palette,.row img { width:38px; height:38px; aspect-ratio:1; object-fit:cover; border-radius:11px; overflow:hidden; flex-shrink:0; }
-.palette { display:flex; background:#f2eee5; transform:rotate(-5deg); box-shadow:inset 0 0 0 1px #0001; }
-.palette i { flex:1; }
-.palette i:first-child { flex:1.6; }
+.row img { width:38px; height:38px; aspect-ratio:1; object-fit:cover; border-radius:11px; overflow:hidden; flex-shrink:0; }
+.rows .themeRow { display:flex; align-items:center; position:relative; padding:9px 6px 9px 14px; gap:0; }
+.themeRow .info { padding-right:5px; }
+.themeRow .plain { position:relative; z-index:1; align-self:stretch; color:var(--muted); font-size:13px; font-weight:500; width:48px; flex:none; }
+.themeRow .status { min-width:52px; padding-inline:8px; }
+.themeRow .status::before { content:''; width:1px; height:14px; background:var(--rule); margin:0 6px 0 -8px; }
+/* Keep tapping the name to apply, with a separate preview target above it. */
+.themeRow .status::after { content:''; position:absolute; inset:0; border-radius:15px; }
 .info { display:flex; flex-direction:column; flex:1; justify-content:center; word-break:break-word; }
 .info b { display:block; font-size:15px; font-weight:600; overflow-wrap:anywhere; }
 .info em { color:var(--green); font-size:11px; font-style:normal; margin-left:7px; }
@@ -107,9 +112,8 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--green); }
 .preview { margin-top:12px; border-radius:15px; background:var(--soft); padding:3px 13px 1px; }
 .preview .line { justify-content:space-between; }
 .preview button,.preview .switch { font-size:13px; }
-.preview .line .switch { gap:7px; }
-.preview > .switch { border-top:1px solid var(--rule); }
-.sentence { font-size:19px; margin:1px 0 10px; overflow-wrap:anywhere; }
+.fontStatus { display:block; padding:7px 0 3px; }
+.preview .switch + .switch,.preview .line + .switch { border-top:1px solid var(--rule); }
 .sample { font-weight:400; font-size:20px; margin-top:3px; }
 .row.type { padding-block:7px; min-height:62px; line-height:1.25; }
 .type b { color:var(--muted); font-size:12px; }
@@ -128,11 +132,13 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--green); }
 }
 @media(max-width:360px) {
   .panel { --pad:12px; }
+  .tools { gap:6px; }
+  .tools button { padding-inline:8px; }
+  .search { gap:5px; padding-inline:8px; }
   footer { gap:6px; }
   footer button { padding-inline:9px; }
   .row { gap:9px; }
   .slider { gap:6px; }
-  .sentence { font-size:17px; }
 }
 @media(max-height:530px) {
   .layer:not(.compact) .panel { height:96vh; height:96dvh; max-height:96dvh; }
@@ -174,3 +180,15 @@ output { font:600 14px/1.5 ui-monospace,monospace; color:var(--green); }
 .typography .slider { min-height:44px; }
 .typography .step { width:34px; min-height:34px; }
 .catalog { scroll-margin-top:4px; }
+
+/* Float above the real chat, leaving the rest of the viewport scrollable. */
+.layer.live { padding:0 10px max(10px,env(safe-area-inset-bottom,0px)); }
+.layer.live.dockTop { padding:max(10px,env(safe-area-inset-top,0px)) 10px 0; }
+.layer.live .panel { width:min(100%,400px); padding:4px 6px; border-radius:18px; border:1px solid var(--rule); box-shadow:0 4px 22px #0f292536; }
+.liveBar { display:flex; align-items:center; gap:5px; }
+.liveBar button { flex:none; min-height:40px; padding-inline:12px; }
+.liveBar .plain { font-weight:500; }
+.liveBar .square { color:var(--muted); width:36px; padding:0; }
+.liveName { flex:1; display:flex; flex-direction:column; line-height:1.35; }
+.liveName small { font-size:11px; }
+.liveName b { font-size:13px; font-weight:600; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }

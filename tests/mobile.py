@@ -19,23 +19,34 @@ body { position:fixed; margin:0; height:100dvh; width:100%; overflow:hidden; tou
 .center .avatar { width:100%; display:flex; justify-content:center }
 .right .avatar { margin-left:auto; transform:translate(-12px,5px); transform-origin:top left }
 .shift .avatar { left:50%; translate:-50% 3px; transform:translateX(-8px) }
+#chat { color:var(--SmartThemeBodyColor); }
 </style>
+<style id="custom-style">#chat {background:rgb(20, 30, 40);}</style>
 <div id="extensions_settings"></div><div id="extensionsMenu"></div>
 <select id="themes" hidden><option>Test</option><option>春日 · Azure</option><option>冬日</option></select>
 <div id="chat"><div class="mes" is_user="false"><div class="mesAvatarWrapper">
-<div class="avatar"><img alt=""></div></div></div></div>
+<div class="avatar"><img alt=""></div></div><div class="mes_text"><p>原来的聊天</p></div></div></div>
+<div id="send_form"><textarea id="send_textarea">未发送的草稿</textarea></div>
 <script type="module">
 import { init } from '/ext/index.js';
+window.changes = window.saves = 0;
+const bus = new EventTarget();
 const context = {powerUserSettings:{theme:'Test'}, extensionSettings:{},
     characters:[{name:'Spring',avatar:'spring.png'}], getThumbnailUrl:()=>'/ext/icon.png',
-    eventSource:{on(){}}, eventTypes:{}, getRequestHeaders:()=>({}), saveSettingsDebounced(){}};
+    eventSource:{on:(name,fn)=>bus.addEventListener(name,fn)}, eventTypes:{CHAT_CHANGED:'chat'},
+    getRequestHeaders:()=>({}), saveSettingsDebounced(){ window.saves++; }};
+window.switchChat = () => bus.dispatchEvent(new Event('chat'));
+document.getElementById('themes').addEventListener('change', e => {
+    context.powerUserSettings.theme = e.target.value;
+    window.changes++;
+});
 window.SillyTavern = {getContext:()=>context};
 init();
 </script>"""
 MODULES = {
     '/script.js': 'export const is_send_press=false, saveSettings=()=>{};',
     '/scripts/user.js': 'export const getCurrentUserHandle=()=>"test";',
-    '/scripts/power-user.js': 'export const getThemeObject=()=>({});',
+    '/scripts/power-user.js': 'export const getThemeObject=name=>({name,custom_css:"",chat_display:0});',
 }
 
 
@@ -46,7 +57,11 @@ def serve(route):
     if path in MODULES:
         return route.fulfill(content_type='text/javascript', body=MODULES[path])
     if path == '/api/settings/get':
-        return route.fulfill(json={'themes': []})
+        return route.fulfill(json={'themes': [
+            {'name': '春日 · Azure', 'chat_display': 1, 'avatar_style': 3, 'compact_input_area': True,
+             'custom_css': '#chat { background:rgb(40, 90, 85); }', 'main_text_color': 'rgb(42, 64, 52)'},
+            {'name': '冬日', 'chat_display': 2, 'custom_css': ''},
+        ]})
     if path.startswith('/ext/'):
         return route.fulfill(path=ROOT / path.removeprefix('/ext/'))
     route.abort()
@@ -117,23 +132,107 @@ def verify(browser, fallback):
     tap('tab', 2)
     assert page.evaluate('document.elementFromPoint(100, 200).closest("#chat") !== null')
     page.locator('#jiji-wardrobe-wand').tap()
-    for tab, action in [(0, 'import'), (3, 'fontImport')]:
-        if tab:
-            tap('tab', tab)
-            controls = page.locator('.preview [role="switch"]')
-            assert controls.count() == 2
-            assert controls.first.bounding_box()['width'] == 32
-            assert controls.first.is_checked() and not controls.last.is_checked()
-            controls.first.tap()
-            page.locator('.panel:not([inert])').wait_for()
-            assert not controls.first.is_checked()
-            controls.last.tap()
-            page.locator('.panel:not([inert])').wait_for()
-            assert controls.last.is_checked()
-        assert page.locator('footer').bounding_box()['height'] <= 50
-        with page.expect_file_chooser() as chooser:
-            tap(action)
-        assert chooser.value.is_multiple()
+    assert page.locator('.tools button').all_text_contents() == ['导入', '多选']
+    assert page.locator('footer').is_hidden()
+    assert not page.locator('.palette').count()
+    with page.expect_file_chooser() as chooser:
+        tap('import')
+    assert chooser.value.is_multiple()
+    tap('multi')
+    assert not page.locator('[data-do="preview"]').count()
+    tap('pick', '冬日')
+    assert page.locator('footer small').inner_text() == '已选 1'
+    tap('multi')
+    tap('tab', 3)
+    controls = page.locator('.preview [role="switch"]')
+    assert page.locator('.preview label > span:first-child').all_text_contents() == ['美化原字体', '字体跟随全局']
+    assert controls.count() == 2 and not page.locator('.sentence').count()
+    assert controls.first.bounding_box()['width'] == 32
+    assert not controls.first.is_checked() and controls.last.is_checked()
+
+    def toggle(index):
+        controls.nth(index).tap()
+        page.locator('.panel:not([inert])').wait_for()
+
+    def use_font(name):
+        tap('useFont', name)
+        page.locator('.panel:not([inert])').wait_for()
+        page.locator('.fontList').evaluate('el => el.scrollTop = 0')
+
+    tap('scope', 1)
+    use_font('得意黑')
+    tap('scope', 0)
+    assert '得意黑' in page.locator('.fontStatus').inner_text()
+    use_font('霞鹜文楷')
+    assert not controls.first.is_checked() and not controls.last.is_checked()
+    toggle(0)
+    assert controls.first.is_checked() and not controls.last.is_checked()
+    assert 'font-family' not in page.locator('#jiji-font-styles').text_content()
+    toggle(0)
+    assert '霞鹜文楷' in page.locator('.fontStatus').inner_text()
+    toggle(1)
+    assert not controls.first.is_checked() and controls.last.is_checked()
+    assert '得意黑' in page.locator('.fontStatus').inner_text()
+    toggle(1)
+    assert '霞鹜文楷' in page.locator('.fontStatus').inner_text()
+    tap('heavier', 'size')
+    assert 'font-size:' in page.locator('#jiji-font-styles').text_content()
+    assert page.locator('footer').bounding_box()['height'] <= 50
+    with page.expect_file_chooser() as chooser:
+        tap('fontImport')
+    assert chooser.value.is_multiple()
+    tap('tab', 0)
+    # Preview styles the actual message without changing ST settings or draft.
+    page.locator('#query').fill('日')
+    page.evaluate("""() => {
+        window.message = document.querySelector('.mes');
+        document.querySelector('#chat').scrollTop = 75;
+        document.documentElement.style.setProperty('--SmartThemeBodyColor', 'rgb(15, 22, 25)');
+    }""")
+    original = page.locator('#jiji-font-styles').text_content()
+    saves = page.evaluate('window.saves')
+    chat = page.locator('#chat')
+    for width, height in [(320, 568), (760, 360), (390, 844)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        assert page.locator('.tools').evaluate('e => e.scrollWidth <= e.clientWidth')
+        buttons = page.locator('.themeRow').first.locator('button')
+        assert buttons.all_text_contents() == ['预览', '应用']
+        tap('preview', '春日 · Azure')
+        page.locator('.liveBar .primary:enabled').wait_for()
+        assert page.evaluate('window.message === document.querySelector(".mes")')
+        assert page.evaluate('window.changes === 0 && document.querySelector("#themes").value === "Test"')
+        assert page.evaluate('window.saves') == saves
+        assert page.evaluate('document.elementFromPoint(100, 200).closest("#chat") !== null')
+        assert page.locator('body.bubblechat.rounded-avatars #send_form.compact').count() == 1
+        assert chat.evaluate('e => getComputedStyle(e).backgroundColor') == 'rgb(40, 90, 85)'
+        assert chat.evaluate('e => getComputedStyle(e).color') == 'rgb(42, 64, 52)'
+        assert page.locator('.liveBar').evaluate('e => e.scrollWidth <= e.clientWidth')
+        assert panel.bounding_box()['height'] < 65
+        tap('movePreview')
+        assert panel.bounding_box()['y'] > height/2
+        tap('movePreview')
+        assert panel.bounding_box()['y'] < 30
+        tap('back')
+        assert chat.evaluate('e => e.scrollTop') == 75
+        assert page.locator('#query').input_value() == '日'
+        assert page.locator('#send_textarea').input_value() == '未发送的草稿'
+        assert chat.evaluate('e => getComputedStyle(e).backgroundColor') == 'rgb(20, 30, 40)'
+        assert chat.evaluate('e => getComputedStyle(e).color') == 'rgb(15, 22, 25)'
+        assert page.locator('#jiji-font-styles').text_content() == original
+        assert not page.locator('body.bubblechat, body.rounded-avatars, #send_form.compact').count()
+
+    tap('preview', '冬日')
+    page.locator('body.documentstyle').wait_for(state='attached')
+    page.keyboard.press('Escape')
+    assert not page.locator('body.documentstyle').count()
+    tap('preview', '冬日')
+    page.evaluate('switchChat()')
+    assert not page.locator('.liveBar, body.documentstyle').count()
+    tap('preview', '春日 · Azure')
+    tap('apply', '春日 · Azure')
+    assert page.evaluate('window.changes === 1 && document.querySelector("#themes").value === "春日 · Azure"')
+    assert panel.count() == 0
+    page.locator('#jiji-wardrobe-open').tap()
     tap('tab', 2)
     tap('close')
     assert panel.count() == 0

@@ -3,6 +3,7 @@ import { getCurrentUserHandle } from '/scripts/user.js';
 import { is_send_press, saveSettings } from '/script.js';
 import { SIDES, avatarSelector, avatarCSS, diskKey, prepareFiles, removeReferences, transition } from './core.js';
 import { FontLibrary } from './fonts.js';
+import { chatPosition, previewStyles } from './preview.js';
 
 export const context = () => globalThis.SillyTavern.getContext();
 export const active = () => context().powerUserSettings.theme || '';
@@ -110,7 +111,10 @@ export class Wardrobe {
     profile(avatar = '', theme = active()) {
         return this.state.profiles.find(p => p.theme === theme && p.avatar === avatar);
     }
-    effective() { return this.profile(card()?.avatar || '') || this.profile(); }
+    effective() {
+        const theme = this.preview?.name ?? active();
+        return this.profile(card()?.avatar || '', theme) || this.profile('', theme);
+    }
     setPersonal(enabled) {
         const avatar = card()?.avatar;
         if (!avatar) return;
@@ -154,6 +158,7 @@ export class Wardrobe {
     }
     sync(force = false) {
         if (!force && this.lastTheme === active()) return;
+        this.onPreviewCancel?.();
         this.lastTheme = active();
         this.applyAvatar(true);
         this.fonts.apply(active()).then(() => this.onFontUpdate?.())
@@ -181,6 +186,8 @@ export class Wardrobe {
             this.state.profiles = this.state.profiles.filter(p => p.avatar !== avatar);
             this.save();
         });
+        // Restore the old layout before the native theme handler sets the new one.
+        select().addEventListener('change', () => this.onPreviewCancel?.(), true);
         select().addEventListener('change', () => queueMicrotask(() => this.sync()));
         new MutationObserver(() => this.sync()).observe(select(), { childList: true });
         // A saved theme can activate before its first message has been rendered.
@@ -204,10 +211,45 @@ export class Wardrobe {
         });
         this.sync(true);
     }
-    async palettes() {
-        const color = s => typeof s === 'string' && CSS.supports('color', s) && /^[a-z0-9%,. #()+/-]+$/i.test(s) ? s : '#b2c8bb';
-        const list = await savedThemes();
-        return new Map(list.map(t => [t.name, [t.blur_tint_color, t.main_text_color, t.quote_text_color].map(color)]));
+    async previewTheme(name) {
+        const current = getThemeObject(active());
+        if (name === active()) return current;
+        // 1.19 returns all saved themes in one request. Share it while browsing
+        // the library, including when the user backs out during a slow fetch.
+        const request = this.previewThemes ??= savedThemes();
+        try {
+            const theme = (await request).find(t => t.name === name);
+            if (!theme) throw Error('找不到这套美化，请刷新酒馆后重试');
+            return { ...current, ...theme };
+        } catch (error) {
+            if (this.previewThemes === request) this.previewThemes = null;
+            throw error;
+        }
+    }
+    showPreview(theme) {
+        const position = chatPosition();
+        const previous = active();
+        const preview = this.preview = {
+            name:theme.name, previous, position, restore:theme.name === previous ? null : previewStyles(theme),
+        };
+        if (!preview.restore) return;
+        this.applyAvatar(true);
+        position();
+        this.fonts.preview(theme.name).catch(() => {
+            if (this.preview === preview) this.onPreviewFontError?.();
+        });
+    }
+    endPreview() {
+        const preview = this.preview;
+        if (!preview) return;
+        this.preview = null;
+        const unchanged = preview.previous === active();
+        if (preview.restore) {
+            preview.restore(unchanged);
+            this.fonts.restore(active()).catch(() => globalThis.toastr?.warning('叽叽主题 · 原字体暂时无法加载'));
+            this.applyAvatar(true);
+        }
+        if (unchanged) preview.position(true);
     }
     async plan(files) {
         const onDisk = await savedThemes();
@@ -227,6 +269,7 @@ export class Wardrobe {
         setTimeout(() => URL.revokeObjectURL(url), 60000);
     }
     async batch(kind, items, progress) {
+        this.previewThemes = null;
         const deleting = kind === 'delete';
         const disk = (await savedThemes()).map(t => t.name);
         const occupied = new Set(disk.map(diskKey));

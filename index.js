@@ -9,6 +9,7 @@ const paths = {
     select:'M3 8V5a2 2 0 0 1 2-2h13M3 12v6M8 7h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V8Zm3 7 2 2 4-5',
     up:'M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
     bin:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+    move:'M8 20V4m-4 4 4-4 4 4m4-4v16m-4-4 4 4 4-4',
     link:'m10 13 4-4m-5 1-4 4a4 4 0 0 0 5 5l3-3m-2-9 3-3a4 4 0 0 1 6 6l-3 3',
 };
 const icon = (id, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[id]}"/></svg>`;
@@ -32,14 +33,13 @@ class Panel {
         this.query = '';
         this.selected = new Set();
         this.limit = 60;
-        this.palettes = new Map();
         this.previews = new Map();
         const host = document.createElement('div');
         host.id = 'jiji-wardrobe';
         document.body.append(host);
         this.root = host.attachShadow({ mode: 'open' });
         this.$ = sel => this.root.querySelector(sel);
-        this.root.innerHTML = `<link rel="stylesheet" href="${esc(new URL('./panel.css?v=1.2.2', import.meta.url).href)}">
+        this.root.innerHTML = `<link rel="stylesheet" href="${esc(new URL('./panel.css?v=1.2.3', import.meta.url).href)}">
           <div class="layer" hidden><section class="panel" role="dialog" aria-label="叽叽主题" tabindex="-1">
             <header>${mark(42)}<h1>叽叽主题</h1>
               <span class="headerNote"></span>${btn('close',icon('close',22),'square','aria-label="关闭"')}</header>
@@ -81,6 +81,15 @@ class Panel {
         });
         this.layer.addEventListener('change', e => { if (!this.busy) void this.run(() => this.change(e.target)); });
         for (const type of ['keydown','keyup','keypress']) this.layer.addEventListener(type, e => e.stopPropagation());
+        // Focus may be in the live chat while the preview bar is open.
+        document.addEventListener('keydown', e => {
+            if (!this.themePreview || e.key !== 'Escape') return;
+            e.preventDefault();
+            e.stopPropagation();
+            this.backToThemes();
+        }, true);
+        app.onPreviewCancel = () => { if (this.themePreview) this.backToThemes(); };
+        app.onPreviewFontError = () => this.notice('这套美化的字体暂时无法加载');
         app.onUpdate = () => { if (this.isOpen && !this.busy && !this.page) this.draw(); };
         app.onFontUpdate = () => {
             if (this.isOpen && this.tab === 3 && !this.page && !this.busy) this.draw(true);
@@ -108,20 +117,15 @@ class Panel {
             catch { this.layer.removeAttribute('popover'); } // Fixed-position fallback.
         }
         this.panel.focus({ preventScroll:true });
-        if (!this.palettes.size) this.colors();
     }
     dismiss() {
         if (!this.isOpen) return;
         if (this.layer.hasAttribute('popover')) this.layer.hidePopover();
         this.layer.hidden = true;
+        this.stopPreview();
+        this.app.previewThemes = null;
         this.clearPreviews();
         if (this.opener?.getClientRects().length) this.opener.focus({ preventScroll:true });
-    }
-    async colors() {
-        try {
-            this.palettes = await this.app.palettes();
-            if (this.isOpen && !this.page && this.tab === 0 && !this.busy) this.drawRows(true);
-        } catch { /* Still usable if the palette request fails. */ }
     }
     reset() {
         this.multi = false;
@@ -133,6 +137,7 @@ class Panel {
     }
     close() {
         if (this.busy) return;
+        if (this.themePreview) return this.backToThemes();
         if (this.page || this.multi) { this.reset(); this.draw(); }
         else this.dismiss();
     }
@@ -160,10 +165,14 @@ class Panel {
     }
     draw(keep = false) {
         const top = keep ? this.$('.scroll')?.scrollTop || 0 : 0;
-        const compact = this.tab === 2 && !this.page;
+        const live = !!this.themePreview;
+        const compact = live || (this.tab === 2 && !this.page);
         this.layer.classList.toggle('compact', compact);
-        this.layer.classList.toggle('dockTop', !!this.dockTop);
+        this.layer.classList.toggle('live', live);
+        this.layer.classList.toggle('dockTop', live ? !this.previewBottom : !!this.dockTop);
         this.panel.setAttribute('aria-modal', String(!compact));
+        this.panel.setAttribute('aria-label', live ? '主题预览' : '叽叽主题');
+        this.$('header').hidden = live;
         this.$('.headerNote').textContent = this.page ? '' : this.tab === 0 ? `${names().length + this.app.pending.size} 套美化` : active();
         if (this.tab === 2 && !this.page) {
             this.$('.headerNote').innerHTML = btn('dock', this.dockTop ? '面板移到底部' : '面板移到顶部', 'plain');
@@ -176,6 +185,7 @@ class Panel {
         else {
             this.screen.innerHTML = `<div class="tools">
                 <label class="search">${icon('search')}<input id="query" type="search" placeholder="${this.tab ? '搜索角色名或卡片文件名' : '搜索美化'}" value="${esc(this.query)}"></label>
+                ${this.tab || this.multi ? '' : btn('import',icon('up',16)+'导入','soft','aria-label="导入美化"')}
                 ${this.tab ? '' : btn('multi',this.multi ? '取消' : icon('select')+'多选','soft')}</div>
                 ${this.tab ? toggle('auto','切换角色时自动换美化',!this.app.state.paused) : this.reloadBar()}
                 <div class="scroll rows"></div><footer></footer>`;
@@ -206,18 +216,13 @@ class Panel {
         const items = this.rows();
         const count = Math.min(this.limit, items.length);
         const markup = items.slice(0, count).map(item => this.tab ? this.cardRow(item) : this.themeRow(item)).join('');
-        list.innerHTML = (markup || `<div class="empty">${this.query ? '没有匹配的结果' : this.tab ? '还没有可绑定的角色卡' : '点击下方按钮导入第一套美化'}</div>`)
+        list.innerHTML = (markup || `<div class="empty">${this.query ? '没有匹配的结果' : this.tab ? '还没有可绑定的角色卡' : '点击上方「导入」添加第一套美化'}</div>`)
             + (count < items.length ? btn('more',`加载更多 · 还有 ${items.length - count} 项`,'plain wide') : '');
         list.scrollTop = scroll;
         const foot = this.$('footer');
-        foot.classList.toggle('importBar', this.tab === 0 && !this.multi);
+        foot.hidden = !this.tab && !this.multi;
         if (this.tab) foot.innerHTML = '<small>单聊按角色卡切换，离开绑定角色后恢复原美化。</small>';
         else if (this.multi) foot.innerHTML = this.multiFoot(items);
-        else foot.innerHTML = this.importActions('import', '导入美化', 'JSON · CSS');
-    }
-    importActions(action, label, formats, manage = false) {
-        return btn(action, icon('up',16)+label, 'plain') +
-            (manage ? btn('multi',icon('select',16)+'多选','plain') : `<small>${formats}</small>`);
     }
     multiFoot(items, fonts = false) {
         const all = items.length && items.every(n => this.selected.has(n));
@@ -232,14 +237,54 @@ class Panel {
     themeRow(name) {
         const current = name === active(), pending = this.app.pending.has(name);
         const n = this.app.state.links.filter(l => l.theme === name).length;
-        const palette = this.palettes.get(name) || ['#becfc7','#e2ede5','#f3c887'];
-        const colors = palette.map(c => `<i style="background-color:${esc(c)}"></i>`).join('');
         const sub = [n ? `绑定 ${n} 张卡` : '',this.app.profile('',name) ? '已调头像' : '', this.fonts.choice(name)].filter(Boolean).join(' · ');
-        const status = pending ? '待刷新' : current ? icon('tick',16)+'使用中' : '应用';
-        return btn(this.multi ? 'pick' : pending ? 'reload' : 'apply',
-            (this.multi ? this.check(name) : '') + `<span class="palette">${colors}</span>
-            <span class="info"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>
-            ${!this.multi ? `<span class="status">${status}</span>` : ''}`, 'row '+(current ? 'active' : ''),data(name));
+        const info = `<span class="info"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>`;
+        const cls = 'row'+(current ? ' active' : '');
+        if (this.multi) return btn('pick', this.check(name)+info, cls, data(name));
+        const status = pending ? '待刷新' : current ? icon('tick',15)+'使用中' : '应用';
+        return `<div class="${cls} themeRow">${info}
+            ${btn('preview','预览','plain',data(name)+` aria-label="预览 ${esc(name)}"`)}
+            ${btn(pending ? 'reload' : 'apply',status,'status',data(name)+` aria-label="${pending ? '刷新' : current ? '使用中' : '应用'} ${esc(name)}"`)}
+        </div>`;
+    }
+    async previewTheme(name) {
+        const current = name === active(), pending = this.app.pending.has(name);
+        const preview = this.themePreview = { name, top:this.$('.rows').scrollTop };
+        this.notice('');
+        this.page = `<div class="liveBar">
+            ${btn('back','返回','plain')}
+            <div class="liveName" role="status"><small>正在读取…</small><b>${esc(name)}</b></div>
+            ${btn('movePreview',icon('move',16),'square','aria-label="上下移动预览栏"')}
+            ${btn(pending ? 'reload' : 'apply',pending ? '刷新酒馆' : current ? '使用中' : '应用',
+                'primary',data(name)+' disabled')}</div>`;
+        this.draw();
+        this.$('[data-do="back"]').focus({ preventScroll:true });
+        try {
+            const theme = await this.app.previewTheme(name);
+            // A slow response must never affect another preview or a closed panel.
+            if (this.themePreview !== preview) return;
+            this.app.showPreview(theme);
+            this.$('.liveName small').textContent = '主题预览';
+            this.$('.liveBar .primary').disabled = current;
+        } catch (error) {
+            if (this.themePreview !== preview) return;
+            this.backToThemes();
+            this.notice(error.message || '预览加载失败，请重试');
+        }
+    }
+    stopPreview() {
+        if (!this.themePreview) return;
+        this.themePreview = this.page = null;
+        this.app.endPreview();
+    }
+    backToThemes() {
+        const { name, top } = this.themePreview;
+        this.stopPreview();
+        this.notice('');
+        this.draw();
+        this.$('.rows').scrollTop = top;
+        const trigger = [...this.screen.querySelectorAll('[data-do="preview"]')].find(b => b.dataset.value === name);
+        trigger?.focus({ preventScroll:true });
     }
     cardRow(c) {
         const current = card()?.avatar === c.avatar;
@@ -403,7 +448,6 @@ class Panel {
         const target = this.global ? null : active();
         const save = this.fonts.setTypography(target, { [key]: range.valueAsNumber });
         this.fonts.updateStyle(active());
-        this.$('.sentence').style[key === 'size' ? 'fontSize' : 'fontWeight'] = range.value + (key === 'size' ? 'px' : '');
         save.catch(() => {
             this.fonts.updateStyle(active());
             this.notice('排版设置保存失败，请检查浏览器存储空间');
@@ -414,7 +458,7 @@ class Panel {
         if (f.error) return `<div class="empty">${esc(f.error)}</div>`;
         const follow = !this.global && f.follows(active());
         const choice = f.current(this.global ? null : active());
-        const current = f.active;
+        const status = follow && !choice ? '全局字体未设置，暂用美化原字体' : '生效中 · ' + (f.active || '美化原字体');
         if (!this.samples) {
             this.samples = true;
             for (const id of builtins.values()) {
@@ -437,15 +481,17 @@ class Panel {
             btn('catalog','内置字体 · '+builtins.size,remote?'':'on',data(0))+
             btn('catalog','热门在线 · '+online.size,remote?'on':'',data(1))+'</div>';
         const format = this.typeValues();
-        const sampleStyle = (f.face ? `font-family:'${f.face.family}',sans-serif;` : '') +
-            `font-size:${format.size}px;font-weight:${format.weight};`;
+        const fontControls = this.global
+            ? `<div class="line"><small class="grow">全局字体 · ${esc(choice || '未设置')}</small>
+                ${btn('useFont','清除默认','plain',data('')+(choice?'':' disabled'))}</div>
+                ${toggle('whole','界面也使用所选字体',f.prefs.whole)}`
+            : `<small class="fontStatus">${esc(status)}</small>
+                ${toggle('original','美化原字体',f.original(active()))}
+                ${toggle('follow','字体跟随全局',follow)}`;
         return `<div class="scroll fontList">
             ${this.multi ? '<div class="pageTitle">选择要删除的本机字体</div>' : `
             <div class="segments">${btn('scope','本套美化',this.global?'':'on',data(0))}${btn('scope','全局默认',this.global?'on':'',data(1))}</div>
-            <div class="preview"><div class="line"><small class="grow">生效中 · ${esc(current || '美化原字体')}</small>
-            ${this.global ? btn('useFont','清除默认','plain',data('')+(choice?'':' disabled')) : toggle('follow','跟随全局',follow)}</div>
-            <div class="sentence" style="${sampleStyle}">月色落在窗前，风翻过一页书。</div>
-            ${toggle('whole','界面也使用所选字体',f.prefs.whole)}</div>
+            <div class="preview">${fontControls}</div>
             <div class="typography"><div class="line"><b class="grow">正文排版</b>
             ${btn('resetType',icon('reset',15)+'还原排版','plain')}</div>${this.typeControls(format)}
             <small>字号单位为像素，部分字体只有常规和粗体两档。</small></div>
@@ -456,7 +502,8 @@ class Panel {
             <small class="caption">本机字体和选择记录仅保存在当前浏览器。清除网站数据会移除它们。</small>
         </div>
         <footer class="${this.multi ? '' : 'importBar'}">${this.multi ? this.multiFoot(f.names,true)+btn('multi','取消','plain') :
-            this.importActions('fontImport','导入字体','TTF · OTF · WOFF · WOFF2', f.names.length && !remote)}</footer>`;
+            btn('fontImport',icon('up',16)+'导入字体','plain') +
+                (f.names.length && !remote ? btn('multi',icon('select',16)+'多选','plain') : '<small>TTF · OTF · WOFF · WOFF2</small>')}</footer>`;
     }
     showPage(title, details, lines, actions) {
         this.page = `<div class="pageTitle">${esc(title)}</div><div class="scroll review">
@@ -540,6 +587,10 @@ class Panel {
             this.report(`已导入 ${files.length - failures.length} 款字体`,'在「本机字体」中点选即可使用。',failures);
         }
         switch (el.dataset.toggle) {
+            case 'original': {
+                const theme = active();
+                return this.changeFont(theme, () => this.fonts.useOriginal(theme, el.checked));
+            }
             case 'follow': {
                 const theme = active();
                 return this.changeFont(theme, () => this.fonts.followGlobal(theme, el.checked));
@@ -565,6 +616,7 @@ class Panel {
                 this.reset(); this.tab = Number(v); this.draw();
                 this.$('nav .on').focus({ preventScroll:true }); break;
             case 'back':
+                if (this.themePreview) return this.backToThemes();
                 this.page = null; this.imports = null; this.toDelete = null;
                 this.notice(''); this.draw(); break;
             case 'multi': this.multi = !this.multi; this.selected.clear(); this.draw(true); break;
@@ -578,8 +630,14 @@ class Panel {
             case 'pick': this.selected.has(v) ? this.selected.delete(v) : this.selected.add(v);
                 if (this.tab === 3) this.draw(true); else this.drawRows(true);
                 break;
+            case 'preview': void this.previewTheme(v); break;
+            case 'movePreview':
+                this.previewBottom = !this.previewBottom;
+                this.layer.classList.toggle('dockTop', !this.previewBottom);
+                break;
             case 'apply':
-                if (v !== active()) { this.app.activate(v); this.draw(); }
+                if (this.themePreview) this.backToThemes();
+                if (v !== active()) this.app.activate(v);
                 this.dismiss(); break;
             case 'import': this.$('#themeFiles').click(); break;
             case 'export': this.wait('正在导出…'); await this.app.export(this.selected); this.notice('已发起下载'); break;
@@ -591,6 +649,7 @@ class Panel {
                 await this.fonts.remove(new Set(this.toDelete));
                 this.reset(); await this.applyFont(); break;
             case 'reload':
+                this.stopPreview();
                 this.showPage('刷新酒馆？','请先保存未发送的内容，刷新后会重新加载聊天。',[],
                     btn('back','返回','soft grow')+btn('reloadNow','刷新酒馆','primary grow'));
                 break;

@@ -87,3 +87,72 @@ test('在线预览与正文复用一次请求，离开列表后保留正文并�
     face.release();
     assert.equal(sheets.size,0);
 });
+
+test('美化原字体与跟随全局互斥，关掉原字体能恢复单独选择和跟随状态', async () => {
+    const f = Object.create(FontLibrary.prototype);
+    f.prefs = { choices:[
+        {theme:null,name:'霞鹜文楷'}, {theme:'冬',name:'得意黑'},
+        {theme:'夏',name:'',follow:false},
+    ] };
+    f.request = async () => {};
+    assert.equal(f.original('夏'),true);
+    assert.equal(f.original('冬'),false);
+    assert.equal(f.original('春'),false);
+    await f.useOriginal('冬',true);
+    assert.equal(f.original('冬'),true);
+    assert.equal(f.current('冬'),'');
+    assert.equal(f.choice('冬'),'');
+    assert.equal(f.follows('冬'),false);
+    assert.equal(f.current('春'),'霞鹜文楷');
+    await f.useOriginal('冬',false);
+    assert.equal(f.current('冬'),'得意黑');
+    await f.followGlobal('冬',true);
+    await f.useOriginal('冬',true);
+    assert.equal(f.follows('冬'),false);
+    await f.useOriginal('冬',false);
+    assert.equal(f.current('冬'),'霞鹜文楷');
+    await f.followGlobal('冬',false);
+    assert.equal(f.current('冬'),'得意黑');
+    await f.useOriginal('夏',false);
+    assert.equal(f.follows('夏'),true);
+    await f.useOriginal('春',true);
+    await f.followGlobal('春',true);
+    assert.equal(f.original('春'),false);
+    assert.equal(f.current(null),'霞鹜文楷');
+});
+
+test('退出主题预览时保留原在线字体，迟到的字库不会覆盖聊天', async t => {
+    let finish;
+    globalThis.document = { fonts:new Set() };
+    globalThis.FontFace = class {
+        constructor(family) { this.family = family; }
+        load() { return new Promise(resolve => { finish = () => resolve(this); }); }
+    };
+    t.after(() => { delete globalThis.document; delete globalThis.FontFace; });
+    const f = Object.create(FontLibrary.prototype);
+    f.active = online.keys().next().value;
+    const original = { family:'Original', release:() => assert.fail('释放了正在使用的字体') };
+    f.face = original;
+    f.style = {};
+    f.version = 1;
+    f.names = [];
+    f.prefs = { choices:[{theme:null,name:f.active},{theme:'春',name:'得意黑'}] };
+    const loading = f.preview('春');
+    await Promise.resolve();
+    await f.restore('秋');
+    finish();
+    await loading;
+    assert.equal(f.face,original);
+    assert.match(f.style.textContent,/Original/);
+    assert.equal(document.fonts.size,0);
+
+    const second = f.preview('春');
+    await Promise.resolve();
+    finish();
+    await second;
+    assert.equal(f.active,'得意黑');
+    assert.equal(document.fonts.size,1);
+    await f.restore('秋');
+    assert.equal(f.face,original);
+    assert.equal(document.fonts.size,0);
+});

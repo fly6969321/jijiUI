@@ -118,12 +118,20 @@ export class FontLibrary {
         });
     }
     record(theme) { return this.prefs.choices.find(x => x.theme === theme); }
-    follows(theme) {
-        const item = this.record(theme);
-        // Before 1.2.2 a missing entry meant inherit, a named entry meant local.
-        return theme !== null && (!item || item.follow === true);
+    // Missing entries inherit. In 1.2.2 an empty local choice meant original.
+    mode(theme, item = this.record(theme)) {
+        if (theme === null) return 'global';
+        if (item?.original) return 'original';
+        if (!item || item.follow) return 'follow';
+        return item.name ? 'local' : 'original';
     }
-    choice(theme) { return this.follows(theme) ? '' : this.record(theme)?.name || ''; }
+    follows(theme) { return this.mode(theme) === 'follow'; }
+    original(theme) { return this.mode(theme) === 'original'; }
+    choice(theme) {
+        const item = this.record(theme);
+        if (!item) return '';
+        return theme === null || this.mode(theme, item) === 'local' ? item.name || '' : '';
+    }
     current(theme) { return this.choice(this.follows(theme) ? null : theme); }
     typography(theme) { return textStyle(this.prefs.typography, theme); }
     async setTypography(theme, patch) {
@@ -147,6 +155,15 @@ export class FontLibrary {
         const choices = this.prefs.choices.filter(x => x.theme !== theme);
         if (record) choices.push({ ...record, theme });
         await this.save({ ...this.prefs, choices });
+    }
+    async useOriginal(theme, enabled) {
+        if (theme === null) return;
+        const item = this.record(theme);
+        // Remember both the last local face and whether global was in use.
+        // Old empty local records already mean "original", with no face to restore.
+        const name = item?.name || '';
+        if (enabled) return this.setChoice(theme, { name, original:true, follow:this.follows(theme) });
+        await this.setChoice(theme, name ? { name, follow:!!item.follow } : null);
     }
     async followGlobal(theme, follow) {
         if (theme === null) return;
@@ -187,6 +204,27 @@ export class FontLibrary {
         this.names = this.names.filter(n => !names.has(n));
         this.prefs = prefs;
     }
+    preview(theme) {
+        // Keep the original face loaded, including an online face's reference.
+        // Cancelling must work instantly even if the network has gone offline.
+        this.beforePreview = { active:this.active, face:this.face };
+        return this.apply(theme);
+    }
+    async restore(theme) {
+        if (!this.beforePreview) return;
+        ++this.version;
+        this.releaseFace();
+        this.active = this.beforePreview.active;
+        this.face = this.beforePreview.face;
+        this.beforePreview = null;
+        this.updateStyle(theme);
+        if (this.active !== this.current(theme)) return this.apply(theme);
+    }
+    releaseFace() {
+        if (!this.face || this.face === this.beforePreview?.face) return;
+        if (this.face.release) this.face.release();
+        else document.fonts.delete(this.face);
+    }
     async apply(theme) {
         const version = ++this.version;
         await this.ready;
@@ -206,8 +244,7 @@ export class FontLibrary {
                 face = await new FontFace('JijiWardrobe' + version, bytes).load();
             }
             if (version !== this.version) { face?.release?.(); return; }
-            if (this.face?.release) this.face.release();
-            else if (this.face) document.fonts.delete(this.face);
+            this.releaseFace();
             if (face && !face.release) document.fonts.add(face);
             this.active = name;
             this.face = face;
