@@ -5,7 +5,7 @@ import { builtins, online, fontURL, requestOnline, typeFields } from './fonts.js
 import { inkEditor, paintEditor } from './ink-editor.js';
 import { bindPalette } from './palette.js';
 
-const version = '1.4.3';
+const version = '1.4.4';
 const paths = {
     paper:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 2v20M9 3v18M6 5v14M4 7v10',
     palette:'M12 3a9.5 9.5 0 0 0 0 19c2.8 0 3.6-1.6 2.6-3.6-.9-1.8.2-3.4 2-3.4h1.6C25 15 22 3 12 3Zm-5.5 9v.2m3-4.3v.2m5.2-.5v.2m3 3.1v.2',
@@ -75,8 +75,8 @@ class Panel {
         this.root = host.attachShadow({ mode: 'open' });
         this.$ = sel => this.root.querySelector(sel);
         this.root.innerHTML = `<link rel="stylesheet" href="${esc(new URL('./panel.css?v='+version, import.meta.url).href)}">
-          <div class="layer" hidden><section class="panel" role="dialog" aria-label="叽叽主题" tabindex="-1">
-            <header>${mark(42)}<div class="brand"><h1>叽叽主题</h1><small class="version">v${version}</small></div>
+          <div class="layer" hidden><section class="panel" role="dialog" aria-label="咕叽主题" tabindex="-1">
+            <header>${mark(42)}<div class="brand"><h1>咕叽主题</h1><small class="version">v${version}</small></div>
               <span class="headerNote"></span><div class="headerActions">
                 ${btn('panelMode','','square mode')}${btn('close',icon('close',22),'square','aria-label="关闭"')}
               </div></header>
@@ -205,7 +205,7 @@ class Panel {
     async run(task) {
         try { await task(); }
         catch (e) {
-            console.error('[叽叽主题]', e);
+            console.error('[咕叽主题]', e);
             this.notice(e.name === 'QuotaExceededError' ? '本机空间不足，请清理后重试' : e.message || '操作失败，请重试');
         } finally {
             this.busy = false;
@@ -229,7 +229,7 @@ class Panel {
         this.layer.classList.toggle('live', live);
         this.layer.classList.toggle('dockTop', live ? !this.previewBottom : avatar && !!this.dockTop);
         this.panel.setAttribute('aria-modal', String(!compact));
-        this.panel.setAttribute('aria-label', live ? '主题预览' : '叽叽主题');
+        this.panel.setAttribute('aria-label', live ? '主题预览' : '咕叽主题');
         this.$('header').hidden = live;
         this.$('.headerNote').textContent = this.page ? '' : this.tab === 0 ? `${names().length + this.app.pending.size} 套美化` : active();
         if (avatar) {
@@ -873,21 +873,22 @@ export function init() {
     link.id = 'jiji-wardrobe-open';
     link.className = 'inline-drawer-header interactable';
     link.setAttribute('role','button');
-    link.setAttribute('aria-label','叽叽主题');
+    link.setAttribute('aria-label','咕叽主题');
     link.tabIndex = 0;
-    link.innerHTML = `<b>${mark(42)}叽叽主题 <small>Theme</small></b><span class="jj-chevron">${icon('arrow',18)}</span>`;
+    link.innerHTML = `<b>${mark(42)}咕叽主题 <small>v${version}</small></b><span class="jj-chevron">${icon('arrow',18)}</span>`;
     const entry = document.createElement('div');
     entry.id = 'jiji-wardrobe-entry';
-    entry.className = 'extension_settings';
+    entry.className = 'extension_settings guji-entry';
     const drawer = document.createElement('div');
     drawer.className = 'inline-drawer';
     drawer.append(link);
     entry.append(drawer);
-    (document.getElementById('extensions_settings2') || document.getElementById('extensions_settings'))?.append(entry);
+    const host = document.getElementById('extensions_settings2') || document.getElementById('extensions_settings');
+    host?.insertBefore(entry, host.querySelector(':scope > .guji-entry'));
     const wand = document.createElement('div');
     wand.className = 'list-group-item flex-container flexGap5';
     wand.id = 'jiji-wardrobe-wand';
-    wand.innerHTML = `<div class="extensionsMenuExtensionButton">${mark(22)}</div><span>叽叽主题</span>`;
+    wand.innerHTML = `<div class="extensionsMenuExtensionButton">${mark(22)}</div><span>咕叽主题</span>`;
     document.getElementById('extensionsMenu')?.append(wand);
     for (const el of [link,wand]) {
         el.addEventListener('click', () => panel.open(el));

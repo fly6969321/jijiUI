@@ -220,7 +220,7 @@ export class Wardrobe {
         this.lastTheme = active();
         this.applyAvatar(true);
         this.fonts.apply(active()).then(() => this.onFontUpdate?.())
-            .catch(() => globalThis.toastr?.warning('叽叽主题 · 字体加载失败，请在字体库重新选择'));
+            .catch(() => globalThis.toastr?.warning('咕叽主题 · 字体加载失败，请在字体库重新选择'));
         this.onUpdate();
     }
     start() {
@@ -316,7 +316,7 @@ export class Wardrobe {
         const unchanged = preview.previous === active();
         if (preview.restore) {
             preview.restore(unchanged);
-            this.fonts.restore(active()).catch(() => globalThis.toastr?.warning('叽叽主题 · 原字体暂时无法加载'));
+            this.fonts.restore(active()).catch(() => globalThis.toastr?.warning('咕叽主题 · 原字体暂时无法加载'));
             this.applyAvatar(true);
         }
         if (unchanged) preview.position(true);
@@ -332,7 +332,7 @@ export class Wardrobe {
         const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
         const a = document.createElement('a');
         a.href = url;
-        a.download = list.length === 1 ? list[0].name + '.json' : `叽叽主题-${list.length}套美化.json`;
+        a.download = list.length === 1 ? list[0].name + '.json' : `咕叽主题-${list.length}套美化.json`;
         document.body.append(a);
         a.click();
         a.remove();

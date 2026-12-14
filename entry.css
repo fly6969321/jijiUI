@@ -1,41 +1,88 @@
-#jiji-wardrobe-entry { margin-bottom:6px !important; }
-/* Match the large round badges in the other Jiji extension drawers. */
-#jiji-wardrobe-open {
-    --jj-bg:#fffcf5ec; --jj-fg:#50413e; --jj-muted:#665651;
-    --jj-line:#9e837448; --jj-edge:#9e83745c;
-    display:flex; align-items:center; justify-content:space-between;
-    gap:6px; padding:2px 5px; box-sizing:border-box;
-    border:1px solid var(--jj-line); border-bottom-color:var(--jj-edge);
-    border-radius:10px; background:var(--jj-bg); color:var(--jj-fg);
-    font-family:"DrawGen Round","DrawGen Common","DrawGen Extended",system-ui,sans-serif;
-    text-shadow:none; cursor:pointer; touch-action:manipulation;
+#jiji-wardrobe-entry { margin-bottom: 6px !important; }
+#jiji-wardrobe-entry .inline-drawer-header {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    gap: 6px;
+    padding: 2px 5px;
+    border: 1px solid #9e837448;
+    border-bottom-color: #9e83745c;
+    border-radius: 10px;
+    background: #fffcf5ec;
+    color: #50413e;
+    font-family: "DrawGen Round", "DrawGen Common", "DrawGen Extended", system-ui, sans-serif;
+    text-shadow: none;
+    cursor: pointer;
+    touch-action: manipulation;
 }
-@media(prefers-color-scheme:dark) {
-    html:not([data-sdg-theme="day"]) #jiji-wardrobe-open {
-        --jj-bg:#413c43ed; --jj-fg:#fff7f1; --jj-muted:#f2e6df;
-        --jj-line:#ebd4cb52; --jj-edge:#eeddd93a;
+@media (prefers-color-scheme: dark) {
+    html:not([data-sdg-theme="day"]) #jiji-wardrobe-entry .inline-drawer-header {
+        background: #413c43ed;
+        color: #fff7f1;
+        border-color: #ebd4cb52;
     }
 }
-html[data-sdg-theme="night"] #jiji-wardrobe-open {
-    --jj-bg:#413c43ed; --jj-fg:#fff7f1; --jj-muted:#f2e6df;
-    --jj-line:#ebd4cb52; --jj-edge:#eeddd93a;
+html[data-sdg-theme="night"] #jiji-wardrobe-entry .inline-drawer-header {
+    background: #413c43ed;
+    color: #fff7f1;
+    border-color: #ebd4cb52;
 }
-#jiji-wardrobe-open > b {
-    display:inline-flex; align-items:center; gap:7px; color:inherit;
-    font-family:inherit; line-height:1.25;
+#jiji-wardrobe-entry .inline-drawer-header > b {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    gap: 7px;
+    color: inherit;
+    font: 700 15px/1.25 "DrawGen Round", "DrawGen Common", "DrawGen Extended", system-ui, sans-serif;
+    text-shadow: none;
+    white-space: nowrap;
 }
-#jiji-wardrobe-open > b > small { font:400 11px/1 "DrawGen Round",system-ui,sans-serif; color:var(--jj-muted); }
-#jiji-wardrobe-open .jj-chevron { display:inline-grid; place-items:center; width:24px; height:24px; }
+#jiji-wardrobe-entry .inline-drawer-header > b > small {
+    font: 400 11px/1 "DrawGen Round", system-ui, sans-serif;
+    color: inherit;
+    opacity: .85;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#jiji-wardrobe-entry .jj-theme-icon {
+    display: inline-grid !important;
+    place-items: center;
+    flex: none;
+    box-sizing: border-box !important;
+    width: 42px !important;
+    height: 42px !important;
+    padding: 2px !important;
+    border: 1px solid #e5ddd1 !important;
+    border-radius: 50% !important;
+    background: #fffaf0 !important;
+}
+#jiji-wardrobe-entry .jj-chevron {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 24px;
+    height: 24px;
+    color: inherit;
+}
+#jiji-wardrobe-entry .jj-chevron::before { content: none; }
+#jiji-wardrobe-entry .jj-chevron svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: none;
+}
+#jiji-wardrobe-entry [role="button"]:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 #jiji-wardrobe-open .jj-theme-icon, #jiji-wardrobe-wand .jj-theme-icon {
     display:block!important; box-sizing:border-box!important; object-fit:contain!important; margin:0!important;
     max-width:none!important; max-height:none!important; box-shadow:none!important; flex-shrink:0;
-}
-#jiji-wardrobe-open .jj-theme-icon {
-    width:42px!important; height:42px!important; padding:2px!important;
-    background:#fffaf0!important; border:1px solid #e5ddd1!important; border-radius:50%!important;
 }
 #jiji-wardrobe-wand .jj-theme-icon {
     width:22px!important; height:22px!important; padding:0!important; border:none!important; border-radius:0!important;
 }
 #jiji-wardrobe-wand .extensionsMenuExtensionButton { display:grid; place-items:center; }
-#jiji-wardrobe-open:focus-visible { outline:2px solid var(--jj-fg); outline-offset:2px; }
