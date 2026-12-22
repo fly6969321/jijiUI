@@ -160,11 +160,15 @@ export class FontLibrary {
     async save(prefs) {
         // Range input events can arrive faster than IndexedDB commits. Put the
         // newest preferences in memory before the next event merges its patch.
-        const previous = this.prefs;
+        // Writes to the same IndexedDB store settle in order. An earlier
+        // optimistic slider value may also fail, so keep the last durable copy.
+        this.savedPrefs ??= this.prefs;
         this.prefs = prefs;
-        try { await this.request('settings', true, store => store.put(prefs, 'prefs')); }
-        catch (error) {
-            if (this.prefs === prefs) this.prefs = previous;
+        try {
+            await this.request('settings', true, store => store.put(prefs, 'prefs'));
+            this.savedPrefs = prefs;
+        } catch (error) {
+            if (this.prefs === prefs) this.prefs = this.savedPrefs;
             throw error;
         }
     }
@@ -210,7 +214,12 @@ export class FontLibrary {
         return name;
     }
     async remove(names) {
-        const prefs = { ...this.prefs, choices: this.prefs.choices.filter(c => !names.has(c.name)) };
+        const choices = this.prefs.choices.flatMap(c => {
+            if (!names.has(c.name)) return [c];
+            // "Original" may remember a local face just for switching back.
+            return c.original ? [{ ...c, name:'' }] : [];
+        });
+        const prefs = { ...this.prefs, choices };
         await new Promise((resolve, reject) => {
             const tx = this.db.transaction(['fonts','settings'], 'readwrite');
             for (const name of names) tx.objectStore('fonts').delete(name);
@@ -219,7 +228,7 @@ export class FontLibrary {
             tx.onabort = () => reject(tx.error);
         });
         this.names = this.names.filter(n => !names.has(n));
-        this.prefs = prefs;
+        this.savedPrefs = this.prefs = prefs;
     }
     preview(theme) {
         // Keep the original face loaded, including an online face's reference.
@@ -256,9 +265,15 @@ export class FontLibrary {
                 catch (e) { if (version !== this.version) return; throw e; }
             } else if (name) {
                 const id = !this.names.includes(name) && builtins.get(name);
-                const bytes = id ? 'url("' + fontURL(id) + '")' : await this.request('fonts', false, store => store.get(name));
-                if (!bytes) throw Error('未找到字体，请重新导入');
-                face = await new FontFace('JijiWardrobe' + version, bytes).load();
+                try {
+                    const bytes = id ? 'url("' + fontURL(id) + '")' : await this.request('fonts', false, store => store.get(name));
+                    if (version !== this.version) return;
+                    if (!bytes) throw Error('未找到字体，请重新导入');
+                    face = await new FontFace('JijiWardrobe' + version, bytes).load();
+                } catch (error) {
+                    if (version !== this.version) return;
+                    throw error;
+                }
             }
             if (version !== this.version) { face?.release?.(); return; }
             this.releaseFace();
@@ -269,7 +284,7 @@ export class FontLibrary {
         this.updateStyle(theme);
     }
     updateStyle(theme, rows) {
-        const family = this.face ? `"${this.face.family}", sans-serif` : '';
+        const family = this.face && this.active === this.current(theme) ? `"${this.face.family}", sans-serif` : '';
         const { size, weight } = this.typography(theme);
         const normal = ':not([class*="fa-"],.fa,.icon,code,pre,kbd,samp,pre *,code *,[class*="icon-"])';
         const ui = family && this.prefs.whole ? `html:root,body{--mainFontFamily:${family}!important}

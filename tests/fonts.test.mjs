@@ -312,3 +312,42 @@ test('沿用默认只清除单项覆盖，还原本套清除本地配色和装�
     assert.deepEqual(f.appearance('秋'),base);
     assert.deepEqual(f.typography('秋'),{weight:500});
 });
+
+test('删除暂存的本机字体时，保持原字体开关，其他使用它的美化恢复全局', async () => {
+    const f = Object.create(FontLibrary.prototype);
+    f.names = ['本机手写'];
+    f.prefs = { choices:[{theme:null,name:'全局'}, {theme:'冬',name:'本机手写',original:true}, {theme:'春',name:'本机手写'}] };
+    let stored;
+    f.db = { transaction() {
+        const tx = { objectStore:() => ({delete(){},put(value){stored=structuredClone(value)}}) };
+        queueMicrotask(() => tx.oncomplete());
+        return tx;
+    } };
+    await f.remove(new Set(f.names));
+    assert.equal(f.current('冬'),'');
+    assert.equal(f.original('冬'),true);
+    assert.equal(f.current('春'),'全局');
+    assert.deepEqual(f.prefs,stored);
+    assert.ok(!stored.choices.some(row=>row.name==='本机手写'));
+});
+
+test('目标字体缺失时不沿用上一套字体，切回仍能立即还原', async () => {
+    const f = Object.create(FontLibrary.prototype);
+    Object.assign(f,{version:0,style:{},names:[],active:'旧字体',face:{family:'OldFont'},
+        prefs:{choices:[{theme:'春',name:'旧字体'},{theme:'冬',name:'缺失'}], typography:[{theme:'冬',size:22}]}});
+    f.request=async()=>undefined;
+    await assert.rejects(f.apply('冬'),/未找到字体/);
+    assert.doesNotMatch(f.style.textContent,/OldFont/);
+    assert.match(f.style.textContent,/22px/);
+    await f.apply('春');
+    assert.match(f.style.textContent,/OldFont/);
+});
+
+test('连续两次保存失败后恢复最后一次成功的排版',async()=>{
+    const f=Object.create(FontLibrary.prototype);
+    f.prefs={choices:[],typography:[{theme:null,size:18}]};
+    f.request=async()=>{throw Error('失败')};
+    const result=await Promise.allSettled([f.setTypography(null,{size:19}), f.setTypography(null,{size:20})]);
+    assert.deepEqual(result.map(r=>r.status),['rejected','rejected']);
+    assert.equal(f.typography(null).size,18);
+});

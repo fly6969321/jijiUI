@@ -5,7 +5,7 @@ import { builtins, online, fontURL, requestOnline, typeFields } from './fonts.js
 import { inkEditor, paintEditor } from './ink-editor.js';
 import { bindPalette } from './palette.js';
 
-const version = '1.4.4';
+const version = '1.4.5';
 const paths = {
     paper:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 2v20M9 3v18M6 5v14M4 7v10',
     palette:'M12 3a9.5 9.5 0 0 0 0 19c2.8 0 3.6-1.6 2.6-3.6-.9-1.8.2-3.4 2-3.4h1.6C25 15 22 3 12 3Zm-5.5 9v.2m3-4.3v.2m5.2-.5v.2m3 3.1v.2',
@@ -584,7 +584,7 @@ class Panel {
         if (this.inkTarget) return inkEditor(this.inkTarget, this.global, icon, this.inkPage);
         const inherited = !this.global && f.follows(active());
         const choice = f.current(this.global ? null : active());
-        const status = '生效中 · ' + (f.active || '美化原字体');
+        const status = '生效中 · ' + (f.active && f.active === f.current(active()) ? f.active : '美化原字体');
         if (!this.samples) {
             this.samples = true;
             for (const id of builtins.values()) {
@@ -700,6 +700,7 @@ class Panel {
             await this.applyFont();
         } catch (err) {
             if (this.fonts.record(target) !== old) await this.fonts.setChoice(target, old);
+            this.fonts.updateStyle(active());
             this.draw(true);
             throw err;
         }
